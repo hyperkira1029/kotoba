@@ -3,7 +3,9 @@
 // Furigana: {漢字|かんじ}.  Drills: c[0] is always the right answer (shuffled on screen).
 //   fill  = choose what goes in （　）   mean = Japanese -> Thai   ja = Thai -> Japanese
 //   order = put the chunks in order     read = how is it read (kana choices)
-export const LESSONS = [
+import { LESSONS_6_10 } from './jp-lessons-2.js';
+
+const L1_5 = [
 {
   n: 1, title: 'แนะนำตัว', goal: 'บอกชื่อ อาชีพ สัญชาติ และถามว่าใครเป็นใคร',
   grammar: [
@@ -231,3 +233,5 @@ export const LESSONS = [
   ],
 },
 ];
+
+export const LESSONS = [...L1_5, ...LESSONS_6_10];

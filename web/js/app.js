@@ -3,8 +3,9 @@ import { load, save, db } from './store.js';
 import * as jp from './jp.js';
 import * as zh from './zh.js';
 import * as stats from './stats.js';
+import * as today from './today.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 load();
 
 // ---- theme ----
@@ -24,6 +25,8 @@ applyTheme();
 // ---- router ----  each screen: fn(main, ...params) -> { title, back }
 const ROUTES = [
   [/^\/jp$/, jp.home], [/^\/jp\/lesson\/(\d+)$/, jp.lesson], [/^\/jp\/lesson\/(\d+)\/quiz$/, jp.lessonQuiz],
+  [/^\/today$/, today.page],
+  [/^\/jp\/vocab$/, jp.vocab], [/^\/jp\/vocab\/study$/, jp.vocabStudy], [/^\/jp\/vocab\/quiz$/, jp.vocabQuiz],
   [/^\/jp\/kanji$/, jp.kanji], [/^\/jp\/kanji\/study$/, jp.kanjiStudy], [/^\/jp\/kanji\/quiz$/, jp.kanjiQuiz],
   [/^\/jp\/read$/, jp.read], [/^\/jp\/listen$/, jp.listen], [/^\/jp\/listen\/(\w+)$/, jp.listenQuiz],
   [/^\/zh$/, zh.home], [/^\/zh\/guide$/, zh.guide], [/^\/zh\/list$/, zh.list], [/^\/zh\/(\w+)$/, zh.drill],
@@ -42,7 +45,7 @@ function route() {
   const back = document.getElementById('back');
   back.hidden = !info.back;
   back.onclick = () => { location.hash = info.back; };
-  const tab = path.split('/')[1];
+  const tab = path === '/today' ? 'jp' : path.split('/')[1];
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
   window.scrollTo(0, 0);
 }

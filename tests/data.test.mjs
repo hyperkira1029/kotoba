@@ -56,3 +56,15 @@ test('offline list covers every file', () => {
   for (const dir of ['js', 'data', 'css']) for (const f of fs.readdirSync(path.join(WEB, dir)))
     assert.ok(listed.includes(`${dir}/${f}`), `sw.js does not cache ${dir}/${f}`);
 });
+
+test('particle listening finds real particles', async () => {
+  const { particleItems } = await import('../web/js/jp.js');
+  const items = particleItems();
+  assert.ok(items.length >= 20, 'only ' + items.length);
+  for (const { r, ci, p } of items) assert.ok(r.w[ci].length > p.length);
+});
+
+test('tone pairs: two syllables, no 3+3', async () => {
+  const { PAIRS } = await import('../web/data/zh.js');
+  for (const x of PAIRS) { assert.equal(x.p.length, 2, x.h); assert.notEqual(x.p.map((s) => s.slice(-1)).join(''), '33', x.h); }
+});

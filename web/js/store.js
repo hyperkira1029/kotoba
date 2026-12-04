@@ -1,6 +1,6 @@
 // Progress kept on the phone (localStorage).  One JSON object under KEY.
 const KEY = 'kotoba.v1';
-const blank = () => ({ v: 1, theme: 'auto', rate: 0.9, furi: true, srs: {}, best: {}, days: {}, answers: 0, right: 0 });
+const blank = () => ({ v: 1, theme: 'auto', rate: 0.9, furi: true, srs: {}, best: {}, days: {}, answers: 0, right: 0, wrong: {}, seen: {} });
 let data = blank();
 
 export function load() {

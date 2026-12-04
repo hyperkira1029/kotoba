@@ -164,3 +164,8 @@ input[type=range] { width: 140px; accent-color: var(--accent); }
   padding: 10px 16px; border-radius: 12px; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .25s; max-width: 90vw; z-index: 20; }
 #toast.show { opacity: 1; }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
+
+.tile.wide { grid-column: span 2; min-height: 104px; }
+.hero.today { display: block; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.hero.today.done { background: var(--card); border: 1px solid var(--line); }
+.hero.today b { color: var(--text); }
