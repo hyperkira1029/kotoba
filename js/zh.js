@@ -4,20 +4,38 @@ import { runQuiz, coloredPinyin } from './quiz.js';
 import { db, save } from './store.js';
 import { grade, pickSession, known } from './srs.js';
 import { hasVoice, supported } from './speech.js';
-import { SYL, WORDS, SENTS } from '../data/zh.js';
+import { SYL, WORDS, SENTS, PAIRS } from '../data/zh.js';
+import { todayCard } from './today.js';
+import { toneOf } from './pinyin.js';
 
-const WIDS = WORDS.map((w) => 'z:' + w.h);
+export const WIDS = WORDS.map((w) => 'z:' + w.h);
 const STAGES = {
   tone: ['1', 'วรรณยุกต์', 'ฟังพยางค์ แล้วเลือกเสียง 1–4'],
   syl: ['2', 'พยางค์', 'ฟังพยางค์เดียว แล้วพิมพ์พินอิน'],
-  word: ['3', 'คำศัพท์', `ฟังคำ แล้วพิมพ์พินอิน (${WORDS.length} คำ ทวนตามระบบ)`],
-  sent: ['4', 'ประโยค', `ฟังประโยคสั้น แล้วพิมพ์พินอิน (${SENTS.length} ประโยค)`],
+  pair: ['3', 'เสียงคู่', `ฟังคำ 2 พยางค์ แล้วเลือกคู่เสียง (${PAIRS.length} คำ)`],
+  word: ['4', 'คำศัพท์', `ฟังคำ แล้วพิมพ์พินอิน (${WORDS.length} คำ ทวนตามระบบ)`],
+  sent: ['5', 'ประโยค', `ฟังประโยคสั้น แล้วพิมพ์พินอิน (${SENTS.length} ประโยค)`],
 };
-const reveal = (x) => `<div style="display:flex;gap:14px;align-items:center;margin-top:4px"><span class="hanzi" lang="zh-CN">${x.h}</span><span><span class="py">${coloredPinyin(x.p)}</span><br><span class="small">${x.th}</span></span></div>`;
+export const wordItem = (id) => { const w = WORDS[WIDS.indexOf(id)];
+  return { type: 'pinyin', kind: 'ฟังคำ แล้วพิมพ์พินอิน', speak: { text: w.h, lang: 'zh' }, expected: w.p, reveal: reveal(w), id }; };
+const MARK = ['', 'ˉ', 'ˊ', 'ˇ', 'ˋ'];
+const pairLabel = (t) => t.map((n) => `<b class="t${n}">${n} ${MARK[n]}</b>`).join(' + ');
+const ALLPAIRS = [];
+for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) if (!(a === 3 && b === 3)) ALLPAIRS.push([a, b]);
+function pairItem(x) {
+  const t = x.p.map(toneOf);
+  const near = ALLPAIRS.filter((q) => (q[0] === t[0]) !== (q[1] === t[1]));   // differ in one syllable only: the useful confusion
+  const wrong = shuffle(near).slice(0, 3);
+  return { type: 'choice', kind: 'ได้ยินคู่เสียงไหน?', speak: { text: x.h, lang: 'zh' }, choices: [pairLabel(t), ...wrong.map(pairLabel)], answer: 0, reveal: reveal(x) };
+}
+function reveal(x) {
+  return `<div style="display:flex;gap:14px;align-items:center;margin-top:4px"><span class="hanzi" lang="zh-CN">${x.h}</span><span><span class="py">${coloredPinyin(x.p)}</span><br><span class="small">${x.th}</span></span></div>`;
+}
 
 export function home(main) {
   if (supported() && !hasVoice('zh'))
     main.append(h('div', { class: 'note' }, 'ยังไม่พบเสียงภาษาจีนในเครื่อง — iPhone: ตั้งค่า › การช่วยการเข้าถึง › เนื้อหาที่พูด › เสียง › ภาษาจีน (จีนแผ่นดินใหญ่) แล้วโหลดเสียง (ฟรี)'));
+  main.append(todayCard());
   main.append(h('div', { class: 'hero zh' }, h('b', { lang: 'zh-CN' }, '你好！'), h('p', {}, 'เริ่มจากหู: ฟังให้แยกเสียงวรรณยุกต์ออก แล้วค่อยพิมพ์พินอิน จากพยางค์ → คำ → ประโยค')));
   main.append(h('div', { class: 'list' },
     h('a', { class: 'row', href: '#/zh/guide' }, h('span', { class: 'num' }, '0'), h('span', { class: 'grow' }, h('div', {}, 'คู่มือพินอิน'), h('div', { class: 'small muted' }, 'อ่านก่อน 5 นาที: 4 เสียง + วิธีพิมพ์')), chev()),
@@ -59,11 +77,12 @@ export function drill(main, stage) {
     items = sample(SYL.filter((s) => !/5$/.test(s.p[0])), 12).map((s) => ({ type: 'tone', kind: 'เสียงที่เท่าไร?', speak: { text: s.h, lang: 'zh' }, answer: +s.p[0].slice(-1), reveal: reveal(s) }));
   } else if (stage === 'syl') {
     items = sample(SYL, 10).map((s) => ({ type: 'pinyin', kind: 'พิมพ์พินอินที่ได้ยิน', speak: { text: s.h, lang: 'zh' }, expected: s.p, reveal: reveal(s) }));
+  } else if (stage === 'pair') {
+    items = sample(PAIRS, 10).map(pairItem);
   } else if (stage === 'word') {
     let ids = pickSession(WIDS, st, Date.now(), 5, 10);
     if (ids.length < 10) ids = ids.concat(sample(WIDS.filter((x) => !ids.includes(x)), 10 - ids.length));
-    items = shuffle(ids).map((id) => { const w = WORDS[WIDS.indexOf(id)];
-      return { type: 'pinyin', kind: 'ฟังคำ แล้วพิมพ์พินอิน', speak: { text: w.h, lang: 'zh' }, expected: w.p, reveal: reveal(w), id }; });
+    items = shuffle(ids).map(wordItem);
   } else {
     items = sample(SENTS, 8).map((s) => ({ type: 'pinyin', kind: 'ฟังประโยค แล้วพิมพ์พินอิน', speak: { text: s.h, lang: 'zh' }, expected: s.p, reveal: reveal(s),
       show: `<div class="small muted">${s.th}</div>` }));
