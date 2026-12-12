@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Maestro">
+<meta name="theme-color" content="#141414">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>Maestro Watch</title>
+</head>
+<body>
+<section id="lock" class="lock">
+  <div class="logo">Mo</div>
+  <h1>Maestro Watch</h1>
+  <p class="dim">ใส่รหัสเพื่อดูสถานะ</p>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="รหัส" autocapitalize="off" spellcheck="false">
+  <label class="row"><input id="remember" type="checkbox" checked> จำรหัสในเครื่องนี้</label>
+  <button id="go">เปิดดู</button>
+  <p id="lockMsg" class="err"></p>
+</section>
+
+<main id="app" hidden>
+  <header>
+    <div class="logo sm">Mo</div>
+    <div class="grow"><b>Maestro</b><div id="age" class="dim small"></div></div>
+    <button id="refresh" class="ghost" aria-label="รีเฟรช">↻</button>
+    <button id="logout" class="ghost" aria-label="ล็อก">🔒</button>
+  </header>
+
+  <div id="stale" class="warn" hidden></div>
+
+  <section class="card" id="nowCard">
+    <div class="dim small">กำลังทำ</div>
+    <div id="nowName" class="big"></div>
+    <div id="nowStep"></div>
+    <div class="bar"><i id="nowBar"></i></div>
+    <div id="nowStage" class="dim small"></div>
+    <ol id="nowSteps" class="steps"></ol>
+  </section>
+
+  <section class="grid">
+    <div class="card tile"><div class="dim small">การ์ดจอ</div><div id="temp" class="big"></div><div id="gpuMore" class="dim small"></div></div>
+    <div class="card tile"><div class="dim small">คิว</div><div id="counts"></div></div>
+  </section>
+
+  <section class="card">
+    <div class="dim small">งานทั้งหมด</div>
+    <ul id="jobs" class="jobs"></ul>
+  </section>
+
+  <section class="card">
+    <div class="dim small">ล่าสุดวันนี้</div>
+    <pre id="log"></pre>
+  </section>
+  <p class="dim small center">ดูอย่างเดียว · ข้อมูลเข้ารหัสจากคอม · อัปเดตทุก ~1 นาที</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
