@@ -44,12 +44,13 @@ function render(s) {
   lastData = s;
   $('age').textContent = 'ข้อมูลเมื่อ ' + ago(Date.now() - s.at) + 'ที่แล้ว · ' + new Date(s.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
   const old = Date.now() - s.at;
-  $('stale').hidden = old < 8 * 60 * 1000;
-  $('stale').textContent = 'ไม่ได้รับข้อมูลจากคอมมา ' + ago(old) + ' — คอมอาจปิด / หลับ / เน็ตหลุด หรือ Maestro Watch ไม่ได้เปิด';
+  $('stale').hidden = !s.off && old < 8 * 60 * 1000;
+  $('stale').textContent = s.off ? 'Maestro ปิดอยู่ (หรือปิดสวิตช์ "ดูสถานะจาก iPhone") ตั้งแต่ ' + new Date(s.at).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' — ข้อมูลข้างล่างคือสถานะตอนปิด'
+    : 'ไม่ได้รับข้อมูลจากคอมมา ' + ago(old) + ' — คอมอาจปิด / หลับ / เน็ตหลุด';
 
   const r = s.run;
   $('nowCard').classList.toggle('idle', !r);
-  if (r) {
+  if (r && !s.off) {
     $('nowName').textContent = r.name + (KIND[r.kind] ? '  ·  ' + KIND[r.kind] : '');
     $('nowStep').textContent = (r.step || '') + (r.since ? '  ·  ทำมา ' + dur(s.at - r.since) : '');
     $('nowBar').style.width = (r.pct || 0) + '%';
@@ -57,7 +58,7 @@ function render(s) {
     const ol = $('nowSteps'); ol.textContent = '';
     for (const st of r.steps) { const li = el('li', st.state, st.label + (st.state === 'done' && st.ms > 60000 ? '  (' + dur(st.ms) + ')' : '')); ol.append(li); }
   } else {
-    $('nowName').textContent = 'ไม่มีงานที่กำลังทำ'; $('nowStep').textContent = ''; $('nowBar').style.width = '0'; $('nowStage').textContent = ''; $('nowSteps').textContent = '';
+    $('nowName').textContent = s.off ? 'Maestro ปิดอยู่' : 'ไม่มีงานที่กำลังทำ'; $('nowStep').textContent = ''; $('nowBar').style.width = '0'; $('nowStage').textContent = ''; $('nowSteps').textContent = '';
   }
 
   const g = s.gpu;
