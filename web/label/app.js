@@ -88,7 +88,7 @@ $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(
 function stateOf(id) {
   const l = LAB[id]; if (!l) return 'todo';
   if (l.skip) return 'skip';
-  return (l.pose && l.pose.length) || (l.note && l.note.trim()) || Object.keys(l.masks || {}).length ? 'done' : 'todo';
+  return (l.pose && l.pose.length) || (l.note && l.note.trim()) || Object.keys(l.masks || {}).length || Object.keys(l.joints || {}).length ? 'done' : 'todo';
 }
 function showList() { $('lock').hidden = true; $('edit').hidden = true; $('list').hidden = false; renderGrid(); }
 function renderGrid() {
@@ -112,7 +112,7 @@ function renderGrid() {
 $('filters').onclick = e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; for (const x of $('filters').children) x.classList.toggle('on', x === b); renderGrid(); };
 
 /* ---------- sync with GitHub (needs the user's key) ---------- */
-function payload(r) { return { id: r.id, pose: r.pose, note: r.note, skip: r.skip, masks: r.masks, updated: r.updated, w: r.w, h: r.h }; }
+function payload(r) { return { id: r.id, pose: r.pose, note: r.note, skip: r.skip, masks: r.masks, joints: r.joints || {}, updated: r.updated, w: r.w, h: r.h }; }
 async function putLabel(r) {
   const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON(payload(r)))));
   for (let n = 0; n < 3; n++) {
@@ -197,10 +197,11 @@ async function openItem(id) {
   $('list').hidden = true; $('edit').hidden = false; $('eTitle').textContent = it.code + (it.n > 1 ? ' #' + it.n : ''); $('eSave').textContent = ' กำลังโหลด…';
   let img;
   try { img = await imageOf(it); } catch (e) { toast('โหลดภาพไม่ได้: ' + e.message, 3500); return showList(); }
-  const rec = LAB[id] ? JSON.parse(JSON.stringify(LAB[id])) : { id, pose: [], note: '', skip: false, masks: {}, updated: 0, dirty: false, sha: null };
+  const rec = LAB[id] ? JSON.parse(JSON.stringify(LAB[id])) : { id, pose: [], note: '', skip: false, masks: {}, joints: {}, updated: 0, dirty: false, sha: null };
+  rec.joints = rec.joints || {};
   rec.w = img.naturalWidth; rec.h = img.naturalHeight;
   E = { it, rec, img, W: img.naturalWidth, H: img.naturalHeight, masks: {}, has: {}, part: E ? E.part : IDX.parts[0].id, tool: 'brush', only: false,
-    s: 1, tx: 0, ty: 0, fitS: 1, undo: [], touched: new Set(), pre: document.createElement('canvas'), saveT: 0, ring: 0 };
+    s: 1, tx: 0, ty: 0, fitS: 1, undo: [], touched: new Set(), joint: (IDX.joints || [{ id: '' }])[0].id, jdrag: null, pre: document.createElement('canvas'), saveT: 0, ring: 0 };
   E.pre.width = E.W; E.pre.height = E.H;
   if (!partOf(E.part)) E.part = IDX.parts[0].id;
   for (const [pid, src] of Object.entries(rec.masks || {})) {
@@ -211,11 +212,26 @@ async function openItem(id) {
     E.has[pid] = true;
   }
   $('eSave').textContent = rec.dirty ? ' ⏳ ยังไม่ส่ง' : rec.updated ? ' ✓' : '';
+  $('tJoint').hidden = !IDX.joints;
   buildParts(); setTool('brush'); fit(); fillInfo();
   if (!rec.updated) hint('นิ้วเดียว = ระบาย · สองนิ้ว = ซูม/เลื่อน');
 }
 function buildParts() {
   const box = $('parts'); box.textContent = '';
+  if (E.tool === 'joint') {   // joint chips instead of parts
+    for (const j of IDX.joints) {
+      const b = document.createElement('button'); b.dataset.id = j.id;
+      const i = document.createElement('i'); i.style.background = j.color; b.appendChild(i); b.appendChild(document.createTextNode(j.name));
+      b.className = (j.id === E.joint ? 'on ' : '') + (E.rec.joints[j.id] ? 'has' : '');
+      b.onclick = () => { E.joint = j.id; buildParts(); redraw(); };
+      box.appendChild(b);
+    }
+    const del = document.createElement('button'); del.textContent = '✕ ลบจุดที่เลือก';
+    del.onclick = () => { if (!E.rec.joints[E.joint]) return; E.undo.push({ joint: E.joint, prev: E.rec.joints[E.joint] }); delete E.rec.joints[E.joint]; scheduleSave(); buildParts(); redraw(); };
+    box.appendChild(del);
+    const on = box.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    return;
+  }
   for (const p of IDX.parts) {
     const b = document.createElement('button'); b.dataset.id = p.id;
     const i = document.createElement('i'); i.style.background = p.color; b.appendChild(i); b.appendChild(document.createTextNode(p.name));
@@ -225,13 +241,18 @@ function buildParts() {
   }
   const on = box.querySelector('.on'); if (on) on.scrollIntoView({ inline: 'nearest', block: 'nearest' });
 }
-function setTool(t) { E.tool = t; for (const [id, k] of [['tBrush', 'brush'], ['tErase', 'erase'], ['tFill', 'fill']]) $(id).classList.toggle('on', k === t); if (t === 'fill') hint('แตะข้างในเส้นรอบของชิ้นนี้ = เติมเต็ม'); }
-$('tBrush').onclick = () => setTool('brush'); $('tErase').onclick = () => setTool('erase'); $('tFill').onclick = () => setTool('fill');
+function setTool(t) {
+  const was = E.tool; E.tool = t; for (const [id, k] of [['tBrush', 'brush'], ['tErase', 'erase'], ['tFill', 'fill'], ['tJoint', 'joint']]) $(id).classList.toggle('on', k === t);
+  if (t === 'fill') hint('แตะข้างในเส้นรอบของชิ้นนี้ = เติมเต็ม'); if (t === 'joint') hint('แตะวางจุดข้อต่อ (ลากปรับได้) — ไปจุดถัดไปเอง');
+  if ((was === 'joint') !== (t === 'joint')) { buildParts(); redraw(); }
+}
+$('tBrush').onclick = () => setTool('brush'); $('tErase').onclick = () => setTool('erase'); $('tFill').onclick = () => setTool('fill'); $('tJoint').onclick = () => setTool('joint');
 $('tOnly').onclick = () => { E.only = !E.only; $('tOnly').classList.toggle('on', E.only); redraw(); };
 $('tFit').onclick = () => fit();
 $('size').oninput = () => { if (E) { E.ring = performance.now() + 700; redraw(); setTimeout(redraw, 750); } };
 $('tUndo').onclick = () => {
   const u = E && E.undo.pop(); if (!u) return hint('ไม่มีอะไรให้ย้อน');
+  if (u.joint) { if (u.prev) E.rec.joints[u.joint] = u.prev; else delete E.rec.joints[u.joint]; scheduleSave(); buildParts(); return redraw(); }
   mask(u.part).getContext('2d').putImageData(u.data, u.x, u.y); E.touched.add(u.part); E.has[u.part] = true; scheduleSave(); redraw();
 };
 
@@ -255,8 +276,17 @@ function draw() {
     if (E.only) continue;
     x.globalAlpha = 0.33; x.drawImage(E.masks[p.id], 0, 0);
   }
-  if (E.masks[E.part] && E.has[E.part]) { x.globalAlpha = 0.58; x.drawImage(E.masks[E.part], 0, 0); }
+  if (E.masks[E.part] && E.has[E.part] && E.tool !== 'joint') { x.globalAlpha = 0.58; x.drawImage(E.masks[E.part], 0, 0); }
   x.globalAlpha = 1;
+  // skeleton: bones + joints (bold while placing joints)
+  const J = E.rec.joints || {}, jm = E.tool === 'joint';
+  if (IDX.joints && Object.keys(J).length) {
+    x.setTransform(dpr, 0, 0, dpr, 0, 0); const sp = q => [q[0] * E.s + E.tx, q[1] * E.s + E.ty];
+    x.lineCap = 'round'; x.lineWidth = jm ? 4 : 2.5;
+    for (const [a, b] of IDX.bones || []) if (J[a] && J[b]) { const p = sp(J[a]), q = sp(J[b]); x.strokeStyle = a.includes('Hip') || a.includes('Knee') ? 'rgba(132,204,22,.9)' : 'rgba(45,212,191,.9)'; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke(); }
+    for (const j of IDX.joints) { if (!J[j.id]) continue; const p = sp(J[j.id]), sel = jm && j.id === E.joint; x.beginPath(); x.arc(p[0], p[1], sel ? 9 : jm ? 6 : 4, 0, Math.PI * 2); x.fillStyle = j.color; x.fill(); x.lineWidth = 2; x.strokeStyle = sel ? '#fff' : '#000'; x.stroke();
+      if (jm) { x.font = '11px -apple-system, sans-serif'; const t = j.name; x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(p[0] + 9, p[1] - 8, x.measureText(t).width + 6, 15); x.fillStyle = '#fff'; x.fillText(t, p[0] + 12, p[1] + 4); } }
+  }
   if (E.ring > performance.now()) {
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.strokeStyle = '#fff'; x.lineWidth = 2;
     x.beginPath(); x.arc(r.width / 2, r.height / 2, +$('size').value / 2, 0, Math.PI * 2); x.stroke();
@@ -272,21 +302,33 @@ view.addEventListener('pointerdown', e => {
   if (!E) return; e.preventDefault();
   try { view.setPointerCapture(e.pointerId); } catch {}
   PT.set(e.pointerId, local(e));
-  if (PT.size === 1 && !waitAllUp) { if (E.tool === 'fill') fillAt(local(e)); else startStroke(local(e)); }
-  else if (PT.size === 2) { cancelStroke(); startGesture(); }
+  if (PT.size === 1 && !waitAllUp) { if (E.tool === 'fill') fillAt(local(e)); else if (E.tool === 'joint') startJoint(local(e)); else startStroke(local(e)); }
+  else if (PT.size === 2) { cancelStroke(); cancelJoint(); startGesture(); }
 });
 view.addEventListener('pointermove', e => {
   if (!E || !PT.has(e.pointerId)) return; e.preventDefault();
   PT.set(e.pointerId, local(e));
-  if (gest && PT.size >= 2) moveGesture(); else if (stroke) extendStroke(local(e));
+  if (gest && PT.size >= 2) moveGesture(); else if (E.jdrag) moveJoint(local(e)); else if (stroke) extendStroke(local(e));
 });
 function lift(e) {
   if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId);
-  if (PT.size === 0) { if (stroke) endStroke(); gest = null; waitAllUp = false; }
+  if (PT.size === 0) { if (stroke) endStroke(); if (E && E.jdrag) endJoint(); gest = null; waitAllUp = false; }
   else if (gest) { gest = null; waitAllUp = true; }
 }
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
 
+// joints: tap = put the selected joint there, keep the finger down to slide it, lift = next joint without a place
+function startJoint(p) {
+  const q = toImg(p).map(Math.round), id = E.joint; if (!id) return;
+  E.jdrag = { id, prev: E.rec.joints[id] || null, t0: performance.now() }; E.rec.joints[id] = q; redraw();
+}
+function moveJoint(p) { E.rec.joints[E.jdrag.id] = toImg(p).map(Math.round); redraw(); }
+function cancelJoint() { if (!E || !E.jdrag) return; if (E.jdrag.prev) E.rec.joints[E.jdrag.id] = E.jdrag.prev; else delete E.rec.joints[E.jdrag.id]; E.jdrag = null; redraw(); }
+function endJoint() {
+  const d = E.jdrag; E.jdrag = null; E.undo.push({ joint: d.id, prev: d.prev });
+  const next = IDX.joints.find((j, i) => i > IDX.joints.findIndex(k => k.id === d.id) && !E.rec.joints[j.id]); if (next) E.joint = next.id;
+  scheduleSave(); buildParts(); redraw();
+}
 function startStroke(p) {
   const m = mask(E.part), px = E.pre.getContext('2d'); px.clearRect(0, 0, E.W, E.H); px.drawImage(m, 0, 0);
   stroke = { part: E.part, last: null, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9, r: +$('size').value / E.s / 2, t0: performance.now(), n: 0 };
@@ -385,7 +427,7 @@ function fillInfo() {
     box.appendChild(b);
   }
   $('note').value = E.rec.note || ''; $('skip').checked = !!E.rec.skip;
-  $('partsDone').textContent = 'ระบายแล้ว: ' + (IDX.parts.filter(p => E.has[p.id]).map(p => p.name).join(', ') || '-');
+  $('partsDone').textContent = 'ระบายแล้ว: ' + (IDX.parts.filter(p => E.has[p.id]).map(p => p.name).join(', ') || '-') + (IDX.joints ? ` · จุดข้อต่อ ${Object.keys(E.rec.joints || {}).length}/${IDX.joints.length}` : '');
 }
 $('bInfo').onclick = () => { if (!E) return; fillInfo(); $('info').hidden = false; };
 $('infoClose').onclick = () => { $('info').hidden = true; };
