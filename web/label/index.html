@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Label">
+<meta name="theme-color" content="#141414">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>Label</title>
+</head>
+<body>
+<section id="lock" class="lock">
+  <div class="logo">Pp</div>
+  <h1>Label</h1>
+  <p class="dim">ใส่รหัสเพื่อเปิด</p>
+  <input id="pw" type="password" autocomplete="current-password" placeholder="รหัส" autocapitalize="off" spellcheck="false">
+  <label class="row"><input id="remember" type="checkbox" checked> จำรหัสในเครื่องนี้</label>
+  <button id="go" class="main">เปิด</button>
+  <p id="lockMsg" class="err"></p>
+</section>
+
+<main id="list" hidden>
+  <header>
+    <b>Label</b><span id="prog" class="dim"></span>
+    <span class="grow"></span>
+    <button id="bSync" class="icon" title="ส่งที่ค้าง">☁</button>
+    <button id="bSet" class="icon" title="ตั้งค่า">⚙</button>
+  </header>
+  <div class="filters" id="filters">
+    <button data-f="all" class="on">ทั้งหมด</button><button data-f="todo">ยังไม่ทำ</button><button data-f="done">ทำแล้ว</button><button data-f="skip">ข้าม</button>
+  </div>
+  <p id="syncMsg" class="note"></p>
+  <div id="grid" class="grid"></div>
+</main>
+
+<main id="edit" hidden>
+  <header>
+    <button id="bBack" class="icon">‹</button>
+    <b id="eTitle"></b><span id="eSave" class="dim"></span>
+    <span class="grow"></span>
+    <button id="bInfo" class="pill">ท่า ✎</button>
+  </header>
+  <div id="stage"><canvas id="view"></canvas><div id="hint" class="hint"></div></div>
+  <div class="tools">
+    <div id="parts" class="parts"></div>
+    <div class="trow">
+      <button id="tBrush" class="tool on" title="ระบาย">🖌</button>
+      <button id="tErase" class="tool" title="ยางลบ">⌫</button>
+      <button id="tFill" class="tool" title="เติมในเส้นรอบ">◉</button>
+      <input id="size" type="range" min="4" max="90" value="26">
+      <button id="tUndo" class="tool" title="ย้อนกลับ">↶</button>
+      <button id="tOnly" class="tool" title="เฉพาะชิ้นนี้ / ทุกชิ้น">👁</button>
+      <button id="tFit" class="tool" title="พอดีจอ">⤢</button>
+    </div>
+  </div>
+</main>
+
+<div id="info" class="sheet" hidden>
+  <div class="card">
+    <div class="sheetHead"><b>ท่านี้คืออะไร</b><span class="grow"></span><button id="infoClose" class="icon">✕</button></div>
+    <div id="poses" class="chips"></div>
+    <textarea id="note" rows="5" placeholder="อธิบายท่า / สิ่งที่อยากให้โปรแกรมทำ / ตรงไหนที่ยาก"></textarea>
+    <label class="row"><input id="skip" type="checkbox"> ข้ามภาพนี้ (ใช้ไม่ได้)</label>
+    <p class="dim small" id="partsDone"></p>
+  </div>
+</div>
+
+<div id="settings" class="sheet" hidden>
+  <div class="card">
+    <div class="sheetHead"><b>ตั้งค่า</b><span class="grow"></span><button id="setClose" class="icon">✕</button></div>
+    <p class="small">ส่งผลกลับคอมต้องใช้ <b>กุญแจ GitHub</b> (ทำครั้งเดียว):</p>
+    <ol class="small steps">
+      <li>เปิด <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">หน้าสร้างกุญแจของ GitHub</a> (เข้าระบบ GitHub ก่อน)</li>
+      <li>Token name: <b>Label</b> · Expiration: 90 วัน (หรือตามชอบ)</li>
+      <li>Repository access: <b>Only select repositories</b> → เลือก <b>kotoba</b></li>
+      <li>Permissions → Repository permissions → <b>Contents</b> = <b>Read and write</b></li>
+      <li>กด Generate token → คัดลอก (ขึ้นต้น github_pat_) มาวางด้านล่าง</li>
+    </ol>
+    <input id="token" type="password" placeholder="github_pat_..." autocapitalize="off" spellcheck="false">
+    <div class="row gap"><button id="tokSave" class="main">บันทึก + ทดสอบ</button><button id="tokDel">ลบกุญแจ</button></div>
+    <p id="tokMsg" class="small"></p>
+    <hr>
+    <div class="row gap"><button id="bReload">โหลดรายการใหม่</button><button id="bLogout">ออก (ลืมรหัส)</button></div>
+    <p class="dim small">ที่ระบายเก็บในเครื่องนี้ด้วยเสมอ ถึงยังไม่ได้ส่งก็ไม่หาย</p>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
