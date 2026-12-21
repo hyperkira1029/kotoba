@@ -158,14 +158,15 @@ async function pullLabels() {   // labels made on another device / before the ph
   }
   return n;
 }
+const onPage = id => !!(IDX && IDX.items.some(i => i.id === id));
 async function sync(manual) {
   if (syncing) return; syncing = true;
   const m = $('syncMsg');
   try {
-    if (!localStorage.getItem(TOKK)) { const w = Object.values(LAB).filter(l => l.dirty).length; m.textContent = w ? `💾 บันทึกในมือถือแล้ว ${w} ภาพ (ไม่หาย) — พร้อมส่งให้ Claude เมื่อใส่กุญแจ GitHub (⚙) แล้วกด ☁` : 'ระบายได้เลย กด 💾 บันทึก ได้ทุกเมื่อ — ส่งให้ Claude ทีหลังได้ (ใส่กุญแจ GitHub ที่ ⚙)'; return; }
+    if (!localStorage.getItem(TOKK)) { const w = Object.values(LAB).filter(l => l.dirty && onPage(l.id)).length; m.textContent = w ? `💾 บันทึกในมือถือแล้ว ${w} ภาพ (ไม่หาย) — พร้อมส่งให้ Claude เมื่อใส่กุญแจ GitHub (⚙) แล้วกด ☁` : 'ระบายได้เลย กด 💾 บันทึก ได้ทุกเมื่อ — ส่งให้ Claude ทีหลังได้ (ใส่กุญแจ GitHub ที่ ⚙)'; return; }
     m.textContent = 'กำลังเช็กกับ GitHub…';
     const got = await pullLabels();
-    const wait = Object.values(LAB).filter(l => l.dirty && !(E && E.rec.id === l.id && E.saveT));
+    const wait = Object.values(LAB).filter(l => l.dirty && onPage(l.id) && !(E && E.rec.id === l.id && E.saveT));   // pictures taken off the page are not sent
     let sent = 0;
     for (const r of wait) { m.textContent = `กำลังส่ง ${sent + 1}/${wait.length}…`; await putLabel(r); sent++; }
     m.textContent = (sent ? `ส่งแล้ว ${sent} ภาพ ✓` : 'ส่งครบแล้ว ✓') + (got ? ` · ได้จาก GitHub ${got}` : '');
