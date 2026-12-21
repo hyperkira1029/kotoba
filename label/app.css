@@ -54,3 +54,7 @@ header { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-ar
 a { color: var(--acc); }
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; }
 .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 120px); transform: translateX(-50%); background: #333; padding: 8px 14px; border-radius: 12px; z-index: 30; font-size: 14px; max-width: 90vw; text-align: center; }
+#eTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+#eSave { white-space: nowrap; font-size: 12px; flex: none; }
+button.pill.save { border-color: var(--acc); color: var(--acc); flex: none; }
+#bInfo { flex: none; }
