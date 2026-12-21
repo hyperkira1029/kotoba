@@ -85,7 +85,7 @@
       <li>Permissions → Repository permissions → <b>Contents</b> = <b>Read and write</b></li>
       <li>กด Generate token → คัดลอก (ขึ้นต้น github_pat_) มาวางด้านล่าง</li>
     </ol>
-    <input id="token" type="password" placeholder="github_pat_..." autocapitalize="off" spellcheck="false">
+    <input id="token" type="password" placeholder="github_pat_..." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
     <div class="row gap"><button id="tokSave" class="main">บันทึก + ทดสอบ</button><button id="tokDel">ลบกุญแจ</button></div>
     <p id="tokMsg" class="small"></p>
     <hr>
@@ -94,6 +94,6 @@
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
