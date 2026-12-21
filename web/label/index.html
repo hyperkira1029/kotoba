@@ -82,8 +82,8 @@
       <li>เปิด <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">หน้าสร้างกุญแจของ GitHub</a> (เข้าระบบ GitHub ก่อน)</li>
       <li>Token name: <b>Label</b> · Expiration: 90 วัน (หรือตามชอบ)</li>
       <li>Repository access: <b>Only select repositories</b> → เลือก <b>kotoba</b></li>
-      <li>Permissions → Repository permissions → <b>Contents</b> = <b>Read and write</b></li>
-      <li>กด Generate token → คัดลอก (ขึ้นต้น github_pat_) มาวางด้านล่าง</li>
+      <li>Permissions → กด <b>Add permissions</b> (หรือ Repository permissions) → เลือก <b>Contents</b> → เปลี่ยนจาก Read-only เป็น <b>Read and write</b> (ถ้าข้ามข้อนี้ จะส่งไม่ได้ ขึ้น 403)</li>
+      <li>กด Generate token → คัดลอก (ขึ้นต้น github_pat_) มาวางด้านล่าง<br>มีกุญแจแล้วแต่ขึ้น 403: GitHub → Settings → Developer settings → Fine-grained tokens → กดชื่อกุญแจ → แก้ข้อ 4 → Update (กุญแจเดิมใช้ต่อได้ ไม่ต้องวางใหม่)</li>
     </ol>
     <input id="token" type="password" placeholder="github_pat_..." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
     <div class="row gap"><button id="tokSave" class="main">บันทึก + ทดสอบ</button><button id="tokDel">ลบกุญแจ</button></div>
