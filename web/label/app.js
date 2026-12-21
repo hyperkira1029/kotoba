@@ -64,6 +64,7 @@ function gh(path, opt) {
 /* ---------- lock / open ---------- */
 function lock(msg) { $('lock').hidden = false; $('list').hidden = true; $('edit').hidden = true; $('lockMsg').textContent = msg || ''; if (msg === 'รหัสไม่ถูกต้อง') localStorage.removeItem(PWK); }
 async function unlock(p, remember) {
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // ask the phone not to clear saved labels
   pw = p; $('lockMsg').textContent = 'กำลังเปิด…'; $('go').disabled = true;
   try {
     let blob = null;
@@ -102,11 +103,11 @@ function renderGrid() {
     const cap = document.createElement('div'); cap.className = 'cap';
     const l = LAB[it.id]; cap.textContent = (l && l.pose && l.pose.length ? l.pose.map(poseName).join(' · ') : it.code + (it.n > 1 ? ' #' + it.n : ''));
     c.appendChild(cap);
-    if (l && l.dirty) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = '⏳'; c.appendChild(b); }
+    if (l && (l.dirty || l.updated)) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = l.dirty ? '💾' : '☁'; b.title = l.dirty ? 'บันทึกในมือถือแล้ว ยังไม่ได้ส่ง' : 'ส่งถึง Claude แล้ว'; c.appendChild(b); }
     c.onclick = () => openItem(it.id);
     g.appendChild(c);
   }
-  $('prog').textContent = ` ทำแล้ว ${done}/${IDX.items.length}` + (wait ? ` · ค้างส่ง ${wait}` : '');
+  $('prog').textContent = ` ทำแล้ว ${done}/${IDX.items.length}` + (wait ? ` · 💾 ในมือถือ ${wait}` : '');
   $('bSync').style.color = wait ? '#ffb020' : '';
 }
 $('filters').onclick = e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; for (const x of $('filters').children) x.classList.toggle('on', x === b); renderGrid(); };
@@ -147,7 +148,7 @@ async function sync(manual) {
   if (syncing) return; syncing = true;
   const m = $('syncMsg');
   try {
-    if (!localStorage.getItem(TOKK)) { const w = Object.values(LAB).filter(l => l.dirty).length; m.textContent = w ? `ยังไม่ได้ใส่กุญแจ GitHub (⚙) — ค้างส่ง ${w} ภาพ เก็บไว้ในเครื่องก่อน` : 'ยังไม่ได้ใส่กุญแจ GitHub (⚙) — ระบายได้เลย เก็บในเครื่องไว้ก่อน'; return; }
+    if (!localStorage.getItem(TOKK)) { const w = Object.values(LAB).filter(l => l.dirty).length; m.textContent = w ? `💾 บันทึกในมือถือแล้ว ${w} ภาพ (ไม่หาย) — พร้อมส่งให้ Claude เมื่อใส่กุญแจ GitHub (⚙) แล้วกด ☁` : 'ระบายได้เลย กด 💾 บันทึก ได้ทุกเมื่อ — ส่งให้ Claude ทีหลังได้ (ใส่กุญแจ GitHub ที่ ⚙)'; return; }
     m.textContent = 'กำลังเช็กกับ GitHub…';
     const got = await pullLabels();
     const wait = Object.values(LAB).filter(l => l.dirty && !(E && E.rec.id === l.id && E.saveT));
@@ -211,7 +212,7 @@ async function openItem(id) {
     x.globalCompositeOperation = 'source-in'; x.fillStyle = p.color; x.fillRect(0, 0, E.W, E.H); x.globalCompositeOperation = 'source-over';
     E.has[pid] = true;
   }
-  $('eSave').textContent = rec.dirty ? ' ⏳ ยังไม่ส่ง' : rec.updated ? ' ✓' : '';
+  $('eSave').textContent = rec.dirty ? ' 💾 บันทึกแล้ว' : rec.updated ? ' ☁ ส่งแล้ว' : '';
   $('tJoint').hidden = !IDX.joints;
   buildParts(); setTool('brush'); fit(); fillInfo();
   if (!rec.updated) hint('นิ้วเดียว = ระบาย · สองนิ้ว = ซูม/เลื่อน');
@@ -414,8 +415,9 @@ async function saveNow() {
   ed.rec.updated = Date.now(); ed.rec.dirty = true;
   LAB[ed.rec.id] = JSON.parse(JSON.stringify(ed.rec));
   await dbPut('lab', ed.rec.id, LAB[ed.rec.id]);
-  if (E === ed) { $('eSave').textContent = ' บันทึกในเครื่องแล้ว'; buildPartsLite(); }
+  if (E === ed) { $('eSave').textContent = ' 💾 บันทึกแล้ว'; buildPartsLite(); }
 }
+$('bSave').onclick = async () => { if (!E) return; await saveNow(); toast('💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย', 2600); };
 $('bBack').onclick = async () => { if (E && E.saveT) await saveNow(); E = null; showList(); sync(); };
 
 /* ---- pose sheet ---- */
