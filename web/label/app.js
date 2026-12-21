@@ -139,7 +139,8 @@ async function putLabel(r) {
       if (g.ok) { r.sha = (await g.json()).sha; continue; }
       if (g.status === 404) { r.sha = null; continue; }
     }
-    if (res.status === 401 || res.status === 403) throw new Error('กุญแจ GitHub ใช้ไม่ได้ / หมดอายุ (' + res.status + ')');
+    if (res.status === 401) throw new Error('กุญแจ GitHub ผิดหรือหมดอายุ (401) — ใส่ใหม่ที่ ⚙');
+    if (res.status === 403 || res.status === 404) throw new Error('กุญแจยังเขียน kotoba ไม่ได้ (' + res.status + ') — ที่ GitHub ตั้ง repo kotoba + Contents = Read and write');
     throw new Error('ส่งไม่ได้ (' + res.status + ')');
   }
   throw new Error('ส่งไม่ได้ (ชนกัน)');
@@ -181,15 +182,19 @@ $('bSet').onclick = () => { $('token').value = localStorage.getItem(TOKK) || '';
 $('setClose').onclick = () => { $('settings').hidden = true; };
 $('settings').onclick = e => { if (e.target === $('settings')) $('settings').hidden = true; };
 $('tokSave').onclick = async () => {
-  const t = $('token').value.trim(); if (!t) return;
-  localStorage.setItem(TOKK, t); $('tokMsg').textContent = 'กำลังทดสอบ…';
+  const t = $('token').value.replace(/\s+/g, ''); if (!t) return;
+  $('token').value = t;
+  localStorage.setItem(TOKK, t); const m = $('tokMsg'); m.textContent = 'กำลังทดสอบ…';
+  if (!/^(github_pat_|ghp_)/.test(t)) { m.textContent = '❌ กุญแจต้องขึ้นต้นด้วย github_pat_ — ก๊อปมาไม่ครบหรือเปล่า'; return; }
   try {
-    const r = await gh('');
-    if (r.status === 401) { $('tokMsg').textContent = 'กุญแจไม่ถูกต้อง'; return; }
-    const j = await r.json();
-    $('tokMsg').textContent = j.permissions && j.permissions.push ? 'ใช้ได้ ✓ ส่งผลกลับได้แล้ว' : 'กุญแจนี้ยังเขียนไม่ได้ — ตั้ง Contents = Read and write และเลือก repo kotoba';
-    if (j.permissions && j.permissions.push) sync(true);
-  } catch (e) { $('tokMsg').textContent = 'ทดสอบไม่ได้: ' + e.message; }
+    // real write test that changes nothing: a loose blob in the repo needs Contents = Read and write
+    const r = await gh('/git/blobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: 'label key test', encoding: 'utf-8' }) });
+    let why = ''; try { why = (await r.json()).message || ''; } catch {}
+    if (r.status === 201) { m.textContent = '✓ ใช้ได้ — ส่งผลให้ Claude ได้แล้ว'; sync(true); return; }
+    if (r.status === 401) { m.textContent = '❌ กุญแจผิดหรือหมดอายุ (GitHub: ' + why + ') — ก๊อปมาไม่ครบ หรือกุญแจถูกลบไปแล้ว'; return; }
+    if (r.status === 403 || r.status === 404) { m.textContent = '❌ กุญแจนี้ยังเขียน kotoba ไม่ได้ (' + r.status + ': ' + why + ') — แก้ที่ GitHub: กดชื่อกุญแจ → Repository access = Only select repositories → kotoba และ Permissions → Contents = Read and write → Save (ไม่ต้องสร้างใหม่)'; return; }
+    m.textContent = '❌ ทดสอบไม่ผ่าน (' + r.status + ': ' + why + ')';
+  } catch (e) { m.textContent = '❌ ต่อ GitHub ไม่ได้: ' + e.message + ' — เช็กเน็ตแล้วลองใหม่'; }
 };
 $('tokDel').onclick = () => { localStorage.removeItem(TOKK); $('token').value = ''; $('tokMsg').textContent = 'ลบแล้ว'; };
 $('bReload').onclick = () => location.reload();
