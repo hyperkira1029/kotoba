@@ -28,14 +28,28 @@ async function decBin(buf) { const u = new Uint8Array(buf); return crypto.subtle
 
 /* ---------- IndexedDB: 'lab' = labels, 'cache' = index / thumbs / pictures ---------- */
 let DBP = null;
-function idb() { return DBP || (DBP = new Promise((ok, no) => { const r = indexedDB.open('pLabel', 1); r.onupgradeneeded = () => { r.result.createObjectStore('lab'); r.result.createObjectStore('cache'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); }
-async function dbGet(st, k) { const d = await idb(); return new Promise((ok, no) => { const r = d.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
-async function dbPut(st, k, v) { const d = await idb(); return new Promise((ok, no) => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = () => ok(); t.onerror = () => no(t.error); }); }
-async function dbAll(st) {
-  const d = await idb(); return new Promise((ok, no) => {
+function idb() {
+  return DBP || (DBP = new Promise((ok, no) => {
+    const r = indexedDB.open('pLabel', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('lab'); r.result.createObjectStore('cache'); };
+    r.onsuccess = () => { const d = r.result; d.onclose = () => { DBP = null; }; d.onversionchange = () => { d.close(); DBP = null; }; ok(d); };
+    r.onerror = () => { DBP = null; no(r.error); };
+  }));
+}
+// iPhone Safari can lose the storage connection after the app was in the background: reconnect and retry
+async function withDb(fn) {
+  for (let i = 0; ; i++) {
+    try { return await fn(await idb()); }
+    catch (e) { DBP = null; if (i >= 2) throw e; await new Promise(r => setTimeout(r, 200)); }
+  }
+}
+function dbGet(st, k) { return withDb(d => new Promise((ok, no) => { const r = d.transaction(st).objectStore(st).get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); }
+function dbPut(st, k, v) { return withDb(d => new Promise((ok, no) => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = () => ok(); t.onerror = () => no(t.error); t.onabort = () => no(t.error || new Error('ยกเลิก')); })); }
+function dbAll(st) {
+  return withDb(d => new Promise((ok, no) => {
     const out = {}, r = d.transaction(st).objectStore(st).openCursor();
     r.onsuccess = () => { const c = r.result; if (c) { out[c.key] = c.value; c.continue(); } else ok(out); }; r.onerror = () => no(r.error);
-  });
+  }));
 }
 
 /* ---------- small UI helpers ---------- */
@@ -401,7 +415,12 @@ function moveGesture() {
 }
 
 /* ---- save: on the phone right away, to GitHub when leaving the picture ---- */
-function scheduleSave() { if (!E) return; clearTimeout(E.saveT); E.saveT = setTimeout(saveNow, 700); $('eSave').textContent = ' …'; }
+function saveFailed(e) { if (E) $('eSave').textContent = ' ❌ ยังไม่ได้บันทึก'; toast('❌ บันทึกไม่ได้ (' + (e && e.message || e) + ') — กด 💾 บันทึก อีกครั้ง', 6000); }
+function trySave() { return saveNow().then(() => true, e => { saveFailed(e); return false; }); }
+function scheduleSave() { if (!E) return; clearTimeout(E.saveT); E.saveT = setTimeout(trySave, 700); $('eSave').textContent = ' …'; }
+// leaving the app / switching tabs: save right away
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && E && E.saveT) trySave(); });
+window.addEventListener('pagehide', () => { if (E && E.saveT) trySave(); });
 function whiteMask(c) {   // the PC side wants white paint on transparent; null when empty
   const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let any = false;
   for (let i = 3; i < d.length; i += 16) if (d[i] > 20) { any = true; break; }
@@ -415,16 +434,17 @@ async function saveNow() {
   for (const pid of ed.touched) { const u = whiteMask(mask(pid)); if (u) ed.rec.masks[pid] = u; else { delete ed.rec.masks[pid]; ed.has[pid] = false; } }
   ed.touched.clear();
   ed.rec.updated = Date.now(); ed.rec.dirty = true;
-  LAB[ed.rec.id] = JSON.parse(JSON.stringify(ed.rec));
-  await dbPut('lab', ed.rec.id, LAB[ed.rec.id]);
+  const copy = JSON.parse(JSON.stringify(ed.rec));
+  await dbPut('lab', ed.rec.id, copy);                       // stored first, only then shown as saved
+  if (!(await dbGet('lab', ed.rec.id))) throw new Error('เขียนลงเครื่องไม่ติด');
+  LAB[ed.rec.id] = copy;
   if (E === ed) { $('eSave').textContent = ' 💾 บันทึกแล้ว'; buildPartsLite(); }
 }
 $('bSave').onclick = async () => {
   if (!E) return;
-  try { await saveNow(); const r = await dbGet('lab', E.rec.id); toast(r ? '💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย' : '❌ บันทึกไม่ติด ลองกดอีกครั้ง', 3000); }
-  catch (e) { toast('❌ บันทึกไม่ได้: ' + (e && e.message || e), 6000); }
+  if (await trySave()) toast('💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย', 2600);
 };
-$('bBack').onclick = async () => { if (E && E.saveT) await saveNow(); E = null; showList(); sync(); };
+$('bBack').onclick = async () => { if (E && (E.saveT || $('eSave').textContent.includes('❌')) && !(await trySave())) return; E = null; showList(); sync(); };   // a failed save keeps the picture open
 
 /* ---- pose sheet ---- */
 function fillInfo() {
