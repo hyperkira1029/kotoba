@@ -215,6 +215,7 @@ async function openItem(id) {
   $('eSave').textContent = rec.dirty ? ' 💾 บันทึกแล้ว' : rec.updated ? ' ☁ ส่งแล้ว' : '';
   $('tJoint').hidden = !IDX.joints;
   buildParts(); setTool('brush'); fit(); fillInfo();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (E && !E.moved) fit(); }));   // again once the page has settled (iPhone bars)
   if (!rec.updated) hint('นิ้วเดียว = ระบาย · สองนิ้ว = ซูม/เลื่อน');
 }
 function buildParts() {
@@ -259,7 +260,7 @@ $('tUndo').onclick = () => {
 
 function fit() {
   const r = view.getBoundingClientRect(); E.fitS = Math.min(r.width / E.W, r.height / E.H);
-  E.s = E.fitS; E.tx = (r.width - E.W * E.s) / 2; E.ty = (r.height - E.H * E.s) / 2; redraw();
+  E.s = E.fitS; E.tx = (r.width - E.W * E.s) / 2; E.ty = (r.height - E.H * E.s) / 2; E.moved = false; redraw();
 }
 let raf = 0;
 function redraw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
@@ -293,7 +294,8 @@ function draw() {
     x.beginPath(); x.arc(r.width / 2, r.height / 2, +$('size').value / 2, 0, Math.PI * 2); x.stroke();
   }
 }
-window.addEventListener('resize', () => { if (E) redraw(); });
+window.addEventListener('resize', () => { if (E) { if (!E.moved) fit(); else redraw(); } });
+if (window.ResizeObserver) new ResizeObserver(() => { if (E && !E.moved) fit(); else if (E) redraw(); }).observe($('stage'));
 
 /* ---- touch: one finger paints, two fingers zoom / move ---- */
 const PT = new Map(); let stroke = null, gest = null, waitAllUp = false;
@@ -395,7 +397,7 @@ function moveGesture() {
   const [a, b] = [...PT.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const s = Math.max(E.fitS * 0.5, Math.min(E.fitS * 14, gest.s0 * d / gest.d0));
   const ix = (gest.m0.x - gest.tx0) / gest.s0, iy = (gest.m0.y - gest.ty0) / gest.s0;
-  E.s = s; E.tx = m.x - ix * s; E.ty = m.y - iy * s; redraw();
+  E.s = s; E.tx = m.x - ix * s; E.ty = m.y - iy * s; E.moved = true; redraw();
 }
 
 /* ---- save: on the phone right away, to GitHub when leaving the picture ---- */
@@ -417,7 +419,11 @@ async function saveNow() {
   await dbPut('lab', ed.rec.id, LAB[ed.rec.id]);
   if (E === ed) { $('eSave').textContent = ' 💾 บันทึกแล้ว'; buildPartsLite(); }
 }
-$('bSave').onclick = async () => { if (!E) return; await saveNow(); toast('💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย', 2600); };
+$('bSave').onclick = async () => {
+  if (!E) return;
+  try { await saveNow(); const r = await dbGet('lab', E.rec.id); toast(r ? '💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย' : '❌ บันทึกไม่ติด ลองกดอีกครั้ง', 3000); }
+  catch (e) { toast('❌ บันทึกไม่ได้: ' + (e && e.message || e), 6000); }
+};
 $('bBack').onclick = async () => { if (E && E.saveT) await saveNow(); E = null; showList(); sync(); };
 
 /* ---- pose sheet ---- */
