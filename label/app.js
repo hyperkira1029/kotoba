@@ -440,9 +440,25 @@ async function saveNow() {
   LAB[ed.rec.id] = copy;
   if (E === ed) { $('eSave').textContent = ' 💾 บันทึกแล้ว'; buildPartsLite(); }
 }
+let askedKey = false;
 $('bSave').onclick = async () => {
   if (!E) return;
-  if (await trySave()) toast('💾 บันทึกในมือถือแล้ว — ปิดหน้าเว็บได้ ไม่หาย', 2600);
+  if (!(await trySave())) return;
+  const ed = E;
+  if (!localStorage.getItem(TOKK)) {   // no key yet: saved on the phone; offer the key once, then every save also sends
+    toast('💾 บันทึกในมือถือแล้ว — ใส่กุญแจ GitHub ครั้งเดียว ต่อไปกดบันทึก = ส่งให้ Claude ด้วย', 4500);
+    if (!askedKey) { askedKey = true; $('bSet').click(); }
+    return;
+  }
+  $('eSave').textContent = ' ☁ กำลังส่ง…';
+  try {
+    const r = LAB[ed.rec.id]; await putLabel(r); ed.rec.sha = r.sha; ed.rec.dirty = false;
+    if (E === ed) $('eSave').textContent = ' ☁ ส่งให้ Claude แล้ว';
+    toast('💾 บันทึก + ☁ ส่งให้ Claude แล้ว', 2600);
+  } catch (e) {
+    if (E === ed) $('eSave').textContent = ' 💾 บันทึกแล้ว (ยังไม่ส่ง)';
+    toast('💾 บันทึกในมือถือแล้ว แต่ยังส่งไม่ได้: ' + e.message + ' — จะส่งให้ทีหลัง', 5000);
+  }
 };
 $('bBack').onclick = async () => { if (E && (E.saveT || $('eSave').textContent.includes('❌')) && !(await trySave())) return; E = null; showList(); sync(); };   // a failed save keeps the picture open
 
