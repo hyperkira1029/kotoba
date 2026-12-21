@@ -75,6 +75,12 @@ function gh(path, opt) {
   }));
 }
 
+function ghRead(path, accept) {   // reading needs no key (public repo): try the key first, fall back to no key
+  const h = { Accept: accept || 'application/vnd.github+json' }, plain = () => fetch(APIR + path, { cache: 'no-store', referrerPolicy: 'no-referrer', headers: h });
+  if (!localStorage.getItem(TOKK)) return plain();
+  return gh(path, { headers: h }).then(r => (r.status === 401 || r.status === 403) ? plain() : r, plain);
+}
+
 /* ---------- lock / open ---------- */
 function lock(msg) { $('lock').hidden = false; $('list').hidden = true; $('edit').hidden = true; $('lockMsg').textContent = msg || ''; if (msg === 'รหัสไม่ถูกต้อง') localStorage.removeItem(PWK); }
 async function unlock(p, remember) {
@@ -117,7 +123,7 @@ function renderGrid() {
     const cap = document.createElement('div'); cap.className = 'cap';
     const l = LAB[it.id]; cap.textContent = (l && l.pose && l.pose.length ? l.pose.map(poseName).join(' · ') : it.code + (it.n > 1 ? ' #' + it.n : ''));
     c.appendChild(cap);
-    if (l && (l.dirty || l.updated)) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = l.dirty ? '💾' : '☁'; b.title = l.dirty ? 'บันทึกในมือถือแล้ว ยังไม่ได้ส่ง' : 'ส่งถึง Claude แล้ว'; c.appendChild(b); }
+    if (l && (l.dirty || l.updated)) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = l.dirty ? '💾' : '☁ ✏️'; b.title = l.dirty ? 'บันทึกในมือถือแล้ว ยังไม่ได้ส่ง' : 'ส่งถึง Claude แล้ว — แตะเพื่อแก้ต่อ'; c.appendChild(b); }
     c.onclick = () => openItem(it.id);
     g.appendChild(c);
   }
@@ -146,14 +152,14 @@ async function putLabel(r) {
   throw new Error('ส่งไม่ได้ (ชนกัน)');
 }
 async function pullLabels() {   // labels made on another device / before the phone was cleaned
-  const res = await gh('/contents/l?ref=' + BRANCH);
+  const res = await ghRead('/contents/l?ref=' + BRANCH);
   if (res.status === 404) return 0;
   if (!res.ok) throw new Error('อ่านจาก GitHub ไม่ได้ (' + res.status + ')');
   let n = 0;
   for (const f of await res.json()) {
     const id = f.name.replace(/\.json$/, ''), loc = LAB[id];
     if (loc && (loc.dirty || loc.sha === f.sha)) continue;
-    const g = await gh('/contents/l/' + f.name + '?ref=' + BRANCH, { headers: { Accept: 'application/vnd.github.raw+json' } });
+    const g = await ghRead('/contents/l/' + f.name + '?ref=' + BRANCH, 'application/vnd.github.raw+json');
     if (!g.ok) continue;
     try { const r = await decJSON(await g.json()); r.sha = f.sha; r.dirty = false; LAB[id] = r; await dbPut('lab', id, r); n++; } catch {}
   }
@@ -164,9 +170,11 @@ async function sync(manual) {
   if (syncing) return; syncing = true;
   const m = $('syncMsg');
   try {
+    m.textContent = 'กำลังเช็กกับ GitHub…';
+    let got = 0; try { got = await pullLabels(); } catch (e) {}   // sent work comes back even without the key
+    if (got && !$('list').hidden) renderGrid();
     if (!localStorage.getItem(TOKK)) { const w = Object.values(LAB).filter(l => l.dirty && onPage(l.id)).length; m.textContent = w ? `💾 บันทึกในมือถือแล้ว ${w} ภาพ (ไม่หาย) — พร้อมส่งให้ Claude เมื่อใส่กุญแจ GitHub (⚙) แล้วกด ☁` : 'ระบายได้เลย กด 💾 บันทึก ได้ทุกเมื่อ — ส่งให้ Claude ทีหลังได้ (ใส่กุญแจ GitHub ที่ ⚙)'; return; }
     m.textContent = 'กำลังเช็กกับ GitHub…';
-    const got = await pullLabels();
     const wait = Object.values(LAB).filter(l => l.dirty && onPage(l.id) && !(E && E.rec.id === l.id && E.saveT));   // pictures taken off the page are not sent
     let sent = 0;
     for (const r of wait) { m.textContent = `กำลังส่ง ${sent + 1}/${wait.length}…`; await putLabel(r); sent++; }
@@ -218,6 +226,10 @@ async function openItem(id) {
   $('list').hidden = true; $('edit').hidden = false; $('eTitle').textContent = it.code + (it.n > 1 ? ' #' + it.n : ''); $('eSave').textContent = ' กำลังโหลด…';
   let img;
   try { img = await imageOf(it); } catch (e) { toast('โหลดภาพไม่ได้: ' + e.message, 3500); return showList(); }
+  if (!LAB[id]) {   // sent from another phone / before the phone was cleaned: bring it back to edit
+    try { const g = await ghRead('/contents/l/' + id + '.json?ref=' + BRANCH, 'application/vnd.github.raw+json');
+      if (g.ok) { const r = await decJSON(await g.json()); r.dirty = false; r.sha = null; LAB[id] = r; await dbPut('lab', id, r); } } catch (e) {}
+  }
   const rec = LAB[id] ? JSON.parse(JSON.stringify(LAB[id])) : { id, pose: [], note: '', skip: false, masks: {}, joints: {}, updated: 0, dirty: false, sha: null };
   rec.joints = rec.joints || {};
   rec.w = img.naturalWidth; rec.h = img.naturalHeight;
@@ -232,11 +244,12 @@ async function openItem(id) {
     x.globalCompositeOperation = 'source-in'; x.fillStyle = p.color; x.fillRect(0, 0, E.W, E.H); x.globalCompositeOperation = 'source-over';
     E.has[pid] = true;
   }
-  $('eSave').textContent = rec.dirty ? ' 💾 บันทึกแล้ว' : rec.updated ? ' ☁ ส่งแล้ว' : '';
+  $('eSave').textContent = rec.dirty ? ' 💾 บันทึกแล้ว' : rec.updated ? ' ✏️ แก้งานที่ส่งแล้ว' : '';
   $('tJoint').hidden = !IDX.joints;
   buildParts(); setTool('brush'); fit(); fillInfo();
   requestAnimationFrame(() => requestAnimationFrame(() => { if (E && !E.moved) fit(); }));   // again once the page has settled (iPhone bars)
   if (!rec.updated) hint('นิ้วเดียว = ระบาย · สองนิ้ว = ซูม/เลื่อน');
+  else if (!rec.dirty) hint('งานเดิมที่ส่งแล้ว — แก้ต่อได้เลย กด 💾 = ส่งทับของเก่า');
 }
 function buildParts() {
   const box = $('parts'); box.textContent = '';
