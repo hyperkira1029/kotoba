@@ -7,6 +7,10 @@ const RAW = LOCAL ? 'data/' : `https://raw.githubusercontent.com/${REPO}/${BRANC
 const PWK = 'pLabel.pw', TOKK = 'pLabel.token';
 const $ = id => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let pw = '', KEY = null, IDX = null, R = null, A = null, THUMB = {}, V = null, tool = 'look', sending = false, loadedAt = 0;
+// tab "งานระหว่างทำ" (2026-12-25): work in progress from Claude (IDX.wip, files f/w/), the user's circles / white + black censor strokes / own reference pictures -> a/wip.json
+const MK = 'pCheck.mode', SEENK = 'pCheck.wipSeen', UP0 = 100000, BR = [14, 30, 60], BRN = ['เล็ก', 'กลาง', 'ใหญ่'];
+let brush = 1;
+const isW = () => R && R.id === 'wip', cens = q => q.c === 'w' || q.c === 'k', wips = () => (IDX && IDX.wip) || [];
 
 /* ---------- base64 + crypto (AES-256-GCM, PBKDF2-SHA256: same as the PC side) ---------- */
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -81,13 +85,13 @@ async function unlock(p, remember) {
     catch (e) { blob = await dbGet('cache', 'index'); if (!blob) throw e; toast('ไม่มีเน็ต: เปิดงานที่โหลดไว้แล้ว'); }
     try { KEY = await deriveKey(blob.salt, blob.iter); IDX = await decJSON(blob); } catch { return lock(remember === 'auto' ? '' : 'รหัสไม่ถูกต้อง'); }
     await dbPut('cache', 'index', blob); if (remember) localStorage.setItem(PWK, pw); loadedAt = Date.now();
-    if (!IDX.rounds.length) return lock('ยังไม่มีงานให้ตรวจ');
-    await openRound(IDX.rounds[0].id); tidy().catch(() => {});
+    if (!IDX.rounds.length && !wips().length) return lock('ยังไม่มีงานให้ตรวจ');
+    if ((localStorage.getItem(MK) === 'w' && wips().length) || !IDX.rounds.length) await openWip(); else await openRound(IDX.rounds[0].id); tidy().catch(() => {});
   } catch (e) { lock(String(e.message || e)); } finally { $('go').disabled = false; }
 }
 async function tidy() {   // files of rounds that are gone; an answer that was never sent stays
-  const live = new Set(IDX.rounds.map(r => r.id));
-  for (const k of await dbKeys('cache')) { const m = /^[ft]:(r\d+)/.exec(k); if (m && !live.has(m[1])) await dbDel('cache', k); }
+  const live = new Set(IDX.rounds.map(r => r.id)), wl = new Set(wips().map(w => String(w.n))); live.add('wip');
+  for (const k of await dbKeys('cache')) { const m = /^[ft]:(r\d+)/.exec(k), mw = /^[ft]:wip-(\d+)$/.exec(k); if ((m && !live.has(m[1])) || (mw && !wl.has(mw[1]))) await dbDel('cache', k); }
   for (const k of await dbKeys('ans')) if (!live.has(k)) { const a = await dbGet('ans', k); if (a && !a.dirty) await dbDel('ans', k); }
 }
 $('go').onclick = () => { const p = $('pw').value.trim(); if (p) unlock(p, $('remember').checked); };
@@ -105,28 +109,56 @@ async function sentBefore(id) {   // answers sent from another device, or before
   } catch (e) { return null; }
 }
 async function openRound(id) {
-  if (saveT) await saveNow(); R = IDX.rounds.find(r => r.id === id);
+  if (saveT) await saveNow(); localStorage.setItem(MK, 'r'); R = IDX.rounds.find(r => r.id === id);
   A = await dbGet('ans', id) || await sentBefore(id) || { id, items: {}, note: '', dirty: false, updated: 0 };
   THUMB = await dbGet('cache', 't:' + id) || null;
   if (!THUMB) { try { THUMB = JSON.parse(new TextDecoder().decode(await decBin(await raw('f/' + id + '/t.bin')))); await dbPut('cache', 't:' + id, THUMB); } catch { THUMB = {}; } }
   showList();
 }
+function wipRound() {
+  return { id: 'wip', title: 'งานระหว่างทำ', note: 'งานที่ยังไม่เสร็จ ไม่ต้องตัดสินผ่าน · วงแดง / เขียว, ⬜ ทาขาวบังท่อ, ⬛ ทาดำบัง, พิมพ์โน้ต หรืออัปโหลดรูป ref แล้วกดส่ง แล้วบอกในแชท',
+    items: [...A.ups.map((u, i) => ({ n: u.n, kind: 'image', up: true, name: 'รูปของคุณ ' + (i + 1) })), ...wips().map(w => ({ n: w.n, id: w.id, kind: w.kind, name: w.name, q: w.note, at: w.at }))] };
+}
+async function openWip() {
+  if (saveT) await saveNow(); localStorage.setItem(MK, 'w');
+  A = await dbGet('ans', 'wip') || { id: 'wip', items: {}, note: '', ups: [], upN: UP0, dirty: false, updated: 0 }; A.ups = A.ups || []; A.upN = A.upN || UP0;
+  const live = new Set(wips().map(w => w.n)); for (const k in A.items) if (+k < UP0 && !live.has(+k)) delete A.items[k];
+  R = wipRound(); THUMB = {}; A.ups.forEach(u => { THUMB[u.n] = u.thumb; });
+  if (wips().length) localStorage.setItem(SEENK, String(Math.max(...wips().map(w => w.n))));
+  showList(); const me = R;
+  for (const w of wips()) {
+    let t = await dbGet('cache', 't:wip-' + w.n).catch(() => null);
+    if (!t) { try { t = new TextDecoder().decode(await decBin(await raw('f/w/' + w.id + 't.bin'))); dbPut('cache', 't:wip-' + w.n, t).catch(() => {}); } catch { t = null; } }
+    if (!t || R !== me) continue; THUMB[w.n] = t; const im = document.querySelector('#grid [data-n="' + w.n + '"] img'); if (im) im.src = t;
+  }
+}
+const when = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleString('th-TH', d.toDateString() === new Date().toDateString() ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }); };
+function wipBadge() { const seen = +(localStorage.getItem(SEENK) || 0), n = wips().filter(w => w.n > seen).length; $('wipBadge').textContent = n ? n + ' ใหม่' : ''; }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 function showList() {
   closeView(); $('lock').hidden = true; $('view').hidden = true; $('list').hidden = false;
-  const rs = $('rounds'); rs.textContent = ''; rs.hidden = IDX.rounds.length < 2;
+  const w = isW(); $('tabR').classList.toggle('on', !w); $('tabW').classList.toggle('on', w); wipBadge();
+  $('bUp').hidden = !w; $('bCopy').hidden = w; $('allNote').placeholder = w ? 'โน้ตรวม (ไม่บังคับ)' : 'หมายเหตุรวมของรอบนี้ (ไม่บังคับ)';
+  const rs = $('rounds'); rs.textContent = ''; rs.hidden = w || IDX.rounds.length < 2;
   IDX.rounds.forEach((r, i) => { const b = el('button', r === R ? 'on' : '', (i ? 'เก่า · ' : 'ล่าสุด · ') + 'รอบ ' + (+r.id.slice(1))); b.onclick = () => openRound(r.id); rs.appendChild(b); });
   $('rTitle').textContent = R.title; $('rNote').textContent = R.note || ''; $('allNote').value = A.note || '';
   const g = $('grid'); g.textContent = '';
   for (const it of R.items) {
-    const a = A.items[it.n] || {}, c = el('button', 'cell ' + (a.v || '')), im = el('img'); im.alt = ''; if (THUMB[it.n]) im.src = THUMB[it.n];
-    c.append(im, el('span', 'no', it.n), el('span', 'st', a.v === 'ok' ? '✅ ผ่าน' : a.v === 'fix' ? '❌ ไม่ผ่าน' : it.kind === 'video' ? '🎬 คลิป' : 'ยังไม่ตรวจ'),
-      el('span', 'cap', it.name + ((a.strokes || []).length ? ' · ⭕ ' + a.strokes.length : '') + (a.note ? ' · 💬' : '')));
+    const a = A.items[it.n] || {}, c = el('button', 'cell ' + (w ? (it.up ? 'up' : '') : (a.v || ''))), im = el('img'); im.alt = ''; if (THUMB[it.n]) im.src = THUMB[it.n]; c.dataset.n = it.n;
+    const marks = (a.strokes || []).filter(q => !cens(q)).length, hid = (a.strokes || []).length - marks;
+    c.append(im, el('span', 'no', w ? (it.up ? '📤' : it.id) : it.n), el('span', 'st', w ? (it.up ? 'รูปของคุณ' : (it.kind === 'video' ? '🎬 ' : '') + when(it.at)) : a.v === 'ok' ? '✅ ผ่าน' : a.v === 'fix' ? '❌ ไม่ผ่าน' : it.kind === 'video' ? '🎬 คลิป' : 'ยังไม่ตรวจ'),
+      el('span', 'cap', (w && !it.up && it.q ? it.q : it.name) + (marks ? ' · ⭕ ' + marks : '') + (hid ? ' · ⬛ ' + hid : '') + (a.note ? ' · 💬' : '')));
     c.onclick = () => openItem(it.n); g.appendChild(c);
   }
   sendUi();
 }
 function sendUi() {
+  if (isW()) {
+    const n = R.items.filter(i => i.up || (A.items[i.n] && (A.items[i.n].note || A.items[i.n].strokes.length))).length; $('rProg').textContent = n ? `มีของจะส่ง ${n} ชิ้น` : '';
+    $('bSend').disabled = sending || (!n && !A.note); $('bSend').textContent = sending ? 'กำลังส่ง…' : A.sent && !A.dirty ? 'ส่งแล้ว ✓ (กดส่งซ้ำได้)' : 'ส่งให้ Claude';
+    if (!sending) $('syncMsg').textContent = A.dirty ? '💾 บันทึกในมือถือแล้ว ยังไม่ได้ส่ง' : A.sent ? 'ส่งถึงแล้ว ' + new Date(A.sent).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) + ' · กลับไปบอกในแชทว่าแก้ตรงไหน' : R.items.length ? 'แตะภาพเพื่อดู / วง / ทาบัง' : 'ยังไม่มีงานระหว่างทำ';
+    return;
+  }
   const n = judged(), all = R.items.length; $('rProg').textContent = `ตรวจแล้ว ${n} จาก ${all}`; $('bSend').disabled = sending || (!n && !A.note);
   $('bSend').textContent = sending ? 'กำลังส่ง…' : A.sent && !A.dirty ? 'ส่งแล้ว ✓ (กดส่งซ้ำได้)' : A.sent ? 'ส่งผลที่แก้ใหม่' : n < all ? `ส่งผลให้ Claude (${n} จาก ${all})` : 'ส่งผลให้ Claude';
   if (!sending) $('syncMsg').textContent = A.dirty ? '💾 บันทึกในมือถือแล้ว ยังไม่ได้ส่ง' : A.sent ? 'ส่งถึงแล้ว ' + new Date(A.sent).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) + ' · กลับไปบอกในแชทว่า "ตรวจแล้ว"' : 'แตะภาพเพื่อเริ่มตรวจ';
@@ -143,14 +175,16 @@ $('bCopy').onclick = async () => {
 /* ---------- one picture / clip ---------- */
 const stage = $('stage'), media = $('media'), ink = $('ink');
 async function fileOf(it) {
+  if (it.up) { const b = await dbGet('cache', 'up:' + it.n); if (!b) throw new Error('รูปนี้หายจากมือถือ ลบแล้วอัปโหลดใหม่'); return b; }
   const k = 'f:' + R.id + '-' + it.n; let b = await dbGet('cache', k);
-  if (!b) { b = await decBin(await raw('f/' + R.id + '/' + it.n + '.bin')); dbPut('cache', k, b).catch(() => {}); } return b;
+  if (!b) { b = await decBin(await raw(isW() ? 'f/w/' + it.id + '.bin' : 'f/' + R.id + '/' + it.n + '.bin')); dbPut('cache', k, b).catch(() => {}); } return b;
 }
 function closeView() { if (!V) return; if (V.el && V.el.pause) V.el.pause(); if (V.url) URL.revokeObjectURL(V.url); media.textContent = ''; V = null; P.clear(); G = null; }
 async function openItem(n) {
   closeView(); const it = R.items.find(i => i.n === n), me = V = { it, a: ansOf(n), s: 1, x: 0, y: 0, W: 0, H: 0, fit: 1 };
   $('list').hidden = true; $('view').hidden = false; $('load').hidden = false; $('load').textContent = 'กำลังโหลด…';
-  $('vPos').textContent = `${it.kind === 'video' ? 'คลิป' : 'รูป'}ที่ ${n} จาก ${R.items.length}`; $('vName').textContent = it.name; $('vQ').textContent = it.q || ''; $('note').value = me.a.note || '';
+  $('vPos').textContent = isW() ? (it.up ? 'รูปของคุณ' : it.id + ' · ' + when(it.at)) : `${it.kind === 'video' ? 'คลิป' : 'รูป'}ที่ ${n} จาก ${R.items.length}`; $('vName').textContent = it.name; $('vQ').textContent = it.q || ''; $('note').value = me.a.note || '';
+  $('verdict').hidden = isW(); $('upBar').hidden = !it.up; $('note').placeholder = it.up ? 'อยากได้อะไรจากรูปนี้ เช่น ปากยื่นแบบนี้' : 'พิมพ์อธิบาย เช่น 1 เบี้ยว 2 ดีแล้ว';
   $('bPrev').disabled = n === R.items[0].n; $('bNext').disabled = n === R.items[R.items.length - 1].n; $('vbar').hidden = it.kind !== 'video'; setTool('look'); verdictUi(); paint();
   try {
     const buf = await fileOf(it); if (V !== me) return;
@@ -160,7 +194,7 @@ async function openItem(n) {
       await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = () => no(new Error('เปิดคลิปไม่ได้')); v.src = me.url; }); if (V !== me) return;
       me.W = v.videoWidth; me.H = v.videoHeight; v.onplay = v.onpause = v.onseeked = () => { if (V === me) { vUi(); paint(); } }; v.ontimeupdate = () => { if (V === me) vUi(); }; $('bSlow').textContent = '1×'; vUi();
     } else { const im = me.el = new Image(); im.src = me.url; await im.decode(); if (V !== me) return; me.W = im.naturalWidth; me.H = im.naturalHeight; media.appendChild(im); }
-    media.style.width = me.W + 'px'; media.style.height = me.H + 'px'; $('load').hidden = true; fit(); hint(it.kind === 'video' ? 'กด ▶ ดูคลิป · หยุดตรงที่ผิดแล้ววงได้' : 'ถ่างนิ้วซูม · ปัดซ้ายขวาไปรูปอื่น');
+    media.style.width = me.W + 'px'; media.style.height = me.H + 'px'; $('load').hidden = true; fit(); hint(it.up ? '⬜ ทาขาวบังท่อ · ⬛ ทาดำบังส่วนอื่น ก่อนส่ง' : it.kind === 'video' ? 'กด ▶ ดูคลิป · หยุดตรงที่ผิดแล้ววงได้' : 'ถ่างนิ้วซูม · ปัดซ้ายขวาไปรูปอื่น');
   } catch (e) { if (V === me) $('load').textContent = '❌ ' + (e.message || e) + ' ลองกดกลับแล้วเข้าใหม่'; }
 }
 function fit() { const w = stage.clientWidth, h = stage.clientHeight; if (!V || !V.W || !w) return; V.fit = Math.min(w / V.W, h / V.H); V.s = V.fit; hold(); paint(); }
@@ -168,6 +202,11 @@ function hold() { const w = stage.clientWidth, h = stage.clientHeight, W = V.W *
 function zoom(cx, cy, s) { s = clamp(s, V.fit, V.fit * 12); V.x = cx - (cx - V.x) * s / V.s; V.y = cy - (cy - V.y) * s / V.s; V.s = s; hold(); paint(); }
 // circles of a clip show on the frame they were drawn on
 const near = q => q.t == null || (V.el && V.el.paused !== false && Math.abs(V.el.currentTime - q.t) < 0.06);
+function drawAll(c, all, k, w, iw, show) {   // censor first (under the marks), marks numbered 1.. in the order drawn (same numbers on every frame / picture)
+  let no = 0; const num = new Map(); all.forEach(q => { if (!cens(q)) num.set(q, ++no); });
+  for (const q of all) if (cens(q) && show(q)) { const p = q.p; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = q.c === 'w' ? '#fff' : '#000'; c.lineWidth = Math.max(2, (q.w || 0.04) * iw); c.beginPath(); c.moveTo(...k(p[0], p[1])); if (p.length === 2) c.lineTo(...k(p[0], p[1])); for (let i = 2; i < p.length; i += 2) c.lineTo(...k(p[i], p[i + 1])); c.stroke(); }
+  for (const q of all) if (!cens(q) && show(q)) line(c, q, k, w, num.get(q));
+}
 function line(c, q, k, w, no) {
   const p = q.p; c.lineCap = c.lineJoin = 'round';
   for (const [col, lw] of [['rgba(0,0,0,.6)', w * 1.7], [q.c === 'g' ? '#4ade80' : '#ff3b3b', w]]) {
@@ -184,13 +223,16 @@ function paint() {
   if (ink.width !== W || ink.height !== H) { ink.width = W; ink.height = H; }
   const c = ink.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h); if (!V.W) return;
   media.style.transform = `translate(${V.x}px,${V.y}px) scale(${V.s})`; const k = (a, b) => [a * V.W * V.s + V.x, b * V.H * V.s + V.y];
-  V.a.strokes.concat(V.cur || []).forEach((q, i) => { if (near(q)) line(c, q, k, 3.5, i + 1); });
+  drawAll(c, V.a.strokes.concat(V.cur || []), k, 3.5, V.W * V.s, near);
 }
-function verdictUi() { const v = V.a.v; $('vOk').classList.toggle('on', v === 'ok'); $('vFix').classList.toggle('on', v === 'fix'); $('bUndo').disabled = $('bClear').disabled = !V.a.strokes.length; }
-function setTool(t) { tool = t; $('tLook').classList.toggle('on', t === 'look'); $('tRed').classList.toggle('on', t === 'r'); $('tGreen').classList.toggle('on', t === 'g'); if (t !== 'look' && V && V.el && V.el.pause) V.el.pause(); }
+function verdictUi() { const v = V.a.v; $('tSize').hidden = !(tool === 'w' || tool === 'k'); $('vOk').classList.toggle('on', v === 'ok'); $('vFix').classList.toggle('on', v === 'fix'); $('bUndo').disabled = $('bClear').disabled = !V.a.strokes.length; }
+function setTool(t) { tool = t; $('tLook').classList.toggle('on', t === 'look'); $('tRed').classList.toggle('on', t === 'r'); $('tGreen').classList.toggle('on', t === 'g'); $('tWhite').classList.toggle('on', t === 'w'); $('tBlack').classList.toggle('on', t === 'k'); $('tSize').hidden = !(t === 'w' || t === 'k'); if (t !== 'look' && V && V.el && V.el.pause) V.el.pause(); }
 $('tLook').onclick = () => setTool('look');
 $('tRed').onclick = () => { setTool('r'); hint('ลากนิ้วเดียววงจุดที่ผิด · สองนิ้วซูม'); };
 $('tGreen').onclick = () => { setTool('g'); hint('ลากนิ้วเดียววงจุดที่ดีแล้ว'); };
+$('tWhite').onclick = () => { setTool('w'); hint('ทาขาวทึบบังท่อ · ปุ่ม ◍ เปลี่ยนขนาด'); };
+$('tBlack').onclick = () => { setTool('k'); hint('ทาดำทึบบัง · ปุ่ม ◍ เปลี่ยนขนาด'); };
+$('tSize').onclick = () => { brush = (brush + 1) % BR.length; $('tSize').textContent = '◍ ' + BRN[brush]; hint('ขนาดพู่กัน: ' + BRN[brush]); };
 $('bUndo').onclick = () => { V.a.strokes.pop(); touch(); verdictUi(); paint(); };
 $('bClear').onclick = () => { const n = V.a.strokes.length; V.a.strokes = []; V.a.old = []; touch(); verdictUi(); paint(); toast(`ลบรอยวง ${n} จุดแล้ว`); };
 $('note').oninput = () => { V.a.note = $('note').value; touch(); };
@@ -222,7 +264,7 @@ stage.addEventListener('pointerdown', e => {
   if (P.size === 2) { V.cur = null; const [a, b] = [...P.values()]; G = { two: 1, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], s: V.s }; paint(); }
   else if (P.size === 1) {
     const p = at(e); G = { p, x: V.x, y: V.y, t: Date.now() };
-    if (tool !== 'look') { if (V.el.pause) V.el.pause(); V.cur = { c: tool, p: norm(p) }; if (V.it.kind === 'video') V.cur.t = +V.el.currentTime.toFixed(3); paint(); }
+    if (tool !== 'look') { if (V.el.pause) V.el.pause(); V.cur = { c: tool, p: norm(p) }; if (cens(V.cur)) V.cur.w = +(BR[brush] / (V.W * V.s)).toFixed(4); if (V.it.kind === 'video') V.cur.t = +V.el.currentTime.toFixed(3); paint(); }
   }
 });
 stage.addEventListener('pointermove', e => {
@@ -239,7 +281,7 @@ function up(e) {
   if (!P.has(e.pointerId)) return; const p = P.get(e.pointerId); P.delete(e.pointerId); if (!V || !G) return;
   if (V.cur) {
     const q = V.cur; V.cur = null;
-    if (e.type !== 'pointercancel') { V.a.strokes.push(q); if (q.t != null) keepFrame(q.t); if (q.c === 'r' && !V.a.v) V.a.v = 'fix'; touch(); verdictUi(); }
+    if (e.type !== 'pointercancel') { V.a.strokes.push(q); if (q.t != null) keepFrame(q.t); if (q.c === 'r' && !V.a.v && !isW()) V.a.v = 'fix'; touch(); verdictUi(); }
     paint();
   } else if (!G.two && tool === 'look' && e.type !== 'pointercancel') {
     const dx = p[0] - G.p[0], dy = p[1] - G.p[1], z = V.s > V.fit * 1.02;
@@ -259,7 +301,7 @@ function keepFrame(t) {
 }
 async function marked(src, all, max, t) {
   const im = new Image(); im.src = src; await im.decode(); const [w, h] = sizeTo(im.naturalWidth, im.naturalHeight, max), c = document.createElement('canvas'); c.width = w; c.height = h;
-  const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h); all.forEach((q, i) => { if (q.t === t) line(x, q, (u, v) => [u * w, v * h], Math.max(3, Math.min(w, h) / 200), i + 1); }); return c.toDataURL('image/jpeg', 0.82);
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h); drawAll(x, all, (u, v) => [u * w, v * h], Math.max(3, Math.min(w, h) / 200), w, q => q.t === t); return c.toDataURL('image/jpeg', 0.82);
 }
 async function shotsOf(it, a) {
   if (!a.strokes.length) return [];
@@ -278,8 +320,9 @@ async function put(path, msg, content) {
   }
 }
 async function send() {
-  if (sending) return; if (!localStorage.getItem(TOKK)) { setUi(); $('token').focus(); return; }
+  if (sending) return; if (!LOCAL && !localStorage.getItem(TOKK)) { setUi(); $('token').focus(); return; }
   sending = true; const a = A, r = R; if (saveT) await saveNow(); const stamp = a.updated || Date.now(); sendUi(); $('syncMsg').textContent = 'กำลังเตรียมภาพที่วงไว้…';
+  if (r.id === 'wip') return sendWip(a, r, stamp);
   try {
     const items = {}; for (const it of r.items) { const x = a.items[it.n]; if (!x || !(x.v || x.note || x.strokes.length)) continue; items[it.n] = { v: x.v, note: x.note, strokes: x.strokes, shots: await shotsOf(it, x) }; }
     const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON({ id: r.id, updated: stamp, note: a.note, items })))); $('syncMsg').textContent = 'กำลังส่ง…';
@@ -287,7 +330,42 @@ async function send() {
     a.sent = Date.now(); if ((a.updated || stamp) === stamp) a.dirty = false; await dbPut('ans', a.id, a); toast('ส่งถึง Claude แล้ว ✓'); sending = false; if (A === a) sendUi();
   } catch (e) { sending = false; sendUi(); $('syncMsg').textContent = '❌ ' + (e.message || e) + ' · ผลยังอยู่ในมือถือ ไม่หาย'; }
 }
+async function sendWip(a, r, stamp) {   // a picture of the user's goes out only as the censored copy (white / black strokes baked in, max 1500 px)
+  try {
+    const items = {}, ups = [];
+    for (const it of r.items) {
+      const x = a.items[it.n] || { note: '', strokes: [] };
+      if (it.up) { const u = URL.createObjectURL(new Blob([await fileOf(it)], { type: 'image/jpeg' })); try { ups.push({ note: x.note || '', strokes: x.strokes || [], shot: await marked(u, x.strokes || [], 1500) }); } finally { URL.revokeObjectURL(u); } continue; }
+      if (!(x.note || (x.strokes || []).length)) continue; items[it.n] = { name: it.name, note: x.note, strokes: x.strokes, shots: await shotsOf(it, x) };
+    }
+    const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON({ id: 'wip', updated: stamp, note: a.note, items, ups })))); $('syncMsg').textContent = 'กำลังส่ง…';
+    if (LOCAL) window.__wipSent = content; else await put('/contents/a/wip.json', 'wip answer', content);
+    a.sent = Date.now(); if ((a.updated || stamp) === stamp) a.dirty = false; await dbPut('ans', a.id, a); toast('ส่งถึง Claude แล้ว ✓ บอกในแชทได้เลย'); sending = false; if (A === a) sendUi();
+  } catch (e) { sending = false; sendUi(); $('syncMsg').textContent = '❌ ' + (e.message || e) + ' · ของยังอยู่ในมือถือ ไม่หาย'; }
+}
 $('bSend').onclick = send;
+
+/* tabs + the user's own reference pictures */
+$('tabR').onclick = () => { if (isW()) { if (IDX.rounds.length) openRound(IDX.rounds[0].id); else toast('ยังไม่มีรอบตรวจ'); } };
+$('tabW').onclick = () => { if (!isW()) openWip(); };
+$('bUp').onclick = () => $('upFile').click();
+$('upFile').onchange = async () => {
+  const fs = [...$('upFile').files]; $('upFile').value = ''; let last = 0;
+  for (const f of fs) {
+    try {
+      const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); URL.revokeObjectURL(u);
+      const [w, h] = sizeTo(im.naturalWidth, im.naturalHeight, 2000), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h);
+      const buf = await (await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.88))).arrayBuffer();
+      const [tw, th] = sizeTo(w, h, 420), t = document.createElement('canvas'); t.width = tw; t.height = th; t.getContext('2d').drawImage(c, 0, 0, tw, th);
+      const n = A.upN++; await dbPut('cache', 'up:' + n, buf); A.ups.push({ n, thumb: t.toDataURL('image/jpeg', 0.7), at: Date.now() }); last = n;
+    } catch (e) { toast('เปิดรูปนี้ไม่ได้: ' + (e.message || e)); }
+  }
+  if (!last) return; touch(); R = wipRound(); A.ups.forEach(u => { THUMB[u.n] = u.thumb; }); await saveNow(); openItem(last);
+};
+$('bUpDel').onclick = async () => {
+  const it = V && V.it; if (!it || !it.up) return; A.ups = A.ups.filter(u => u.n !== it.n); delete A.items[it.n]; delete THUMB[it.n];
+  await dbDel('cache', 'up:' + it.n).catch(() => {}); touch(); R = wipRound(); showList(); toast('ลบรูปแล้ว');
+};
 
 /* ---------- settings, start ---------- */
 function setUi() { $('token').value = localStorage.getItem(TOKK) || ''; $('tokMsg').textContent = localStorage.getItem(TOKK) ? '✓ มีกุญแจแล้ว ส่งผลได้เลย' : '❌ เครื่องนี้ยังไม่มีกุญแจ — วางกุญแจด้านบนแล้วกดบันทึก'; $('settings').hidden = false; }
@@ -311,7 +389,11 @@ $('tokDel').onclick = () => { localStorage.removeItem(TOKK); $('token').value = 
 document.addEventListener('visibilitychange', () => {   // back on the page: is there a new round?
   if (document.hidden) { if (saveT) saveNow(); return; }
   if (!IDX || V || sending || Date.now() - loadedAt < 60000) return; loadedAt = Date.now();
-  raw('index.json?t=' + Date.now(), 'json').then(async b => { const x = await decJSON(b); if (x.ver !== IDX.ver && !V && x.rounds.length) { await dbPut('cache', 'index', b); IDX = x; await openRound(x.rounds[0].id); toast('มีรอบใหม่ให้ตรวจ'); } }).catch(() => {});
+  raw('index.json?t=' + Date.now(), 'json').then(async b => {
+    const x = await decJSON(b); if (x.ver === IDX.ver || V) return; const newR = x.rounds.length && (!IDX.rounds.length || x.rounds[0].id !== IDX.rounds[0].id);
+    await dbPut('cache', 'index', b); IDX = x;
+    if (newR) { await openRound(x.rounds[0].id); toast('มีรอบใหม่ให้ตรวจ'); } else if (isW()) { await openWip(); toast('อัปเดตงานระหว่างทำแล้ว'); } else if (x.rounds.length) { await openRound(R && x.rounds.some(q => q.id === R.id) ? R.id : x.rounds[0].id); wipBadge(); }
+  }).catch(() => {});
 });
 const saved = localStorage.getItem(PWK) || localStorage.getItem('maestroWatch.pw');
 if (saved) unlock(saved, 'auto'); else lock('');
