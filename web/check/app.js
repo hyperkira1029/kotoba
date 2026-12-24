@@ -278,7 +278,7 @@ async function put(path, msg, content) {
   }
 }
 async function send() {
-  if (sending) return; if (!localStorage.getItem(TOKK)) return setUi();
+  if (sending) return; if (!localStorage.getItem(TOKK)) { setUi(); $('token').focus(); return; }
   sending = true; const a = A, r = R; if (saveT) await saveNow(); const stamp = a.updated || Date.now(); sendUi(); $('syncMsg').textContent = 'กำลังเตรียมภาพที่วงไว้…';
   try {
     const items = {}; for (const it of r.items) { const x = a.items[it.n]; if (!x || !(x.v || x.note || x.strokes.length)) continue; items[it.n] = { v: x.v, note: x.note, strokes: x.strokes, shots: await shotsOf(it, x) }; }
@@ -290,9 +290,24 @@ async function send() {
 $('bSend').onclick = send;
 
 /* ---------- settings, start ---------- */
-function setUi() { $('tokMsg').textContent = localStorage.getItem(TOKK) ? '✓ มีกุญแจแล้ว ส่งผลได้เลย' : '❌ เครื่องนี้ยังไม่มีกุญแจ จึงยังส่งไม่ได้'; $('settings').hidden = false; }
+function setUi() { $('token').value = localStorage.getItem(TOKK) || ''; $('tokMsg').textContent = localStorage.getItem(TOKK) ? '✓ มีกุญแจแล้ว ส่งผลได้เลย' : '❌ เครื่องนี้ยังไม่มีกุญแจ — วางกุญแจด้านบนแล้วกดบันทึก'; $('settings').hidden = false; }
 $('bSet').onclick = setUi; $('setClose').onclick = () => { $('settings').hidden = true; }; $('settings').onclick = e => { if (e.target === $('settings')) $('settings').hidden = true; };
 $('bLogout').onclick = () => { localStorage.removeItem(PWK); location.reload(); };
+// the key pasted right here (a Home Screen app keeps its own storage, apart from Safari's Label page); same test as the Label page: a loose blob changes nothing
+$('tokSave').onclick = async () => {
+  const t = $('token').value.replace(/\s+/g, ''), m = $('tokMsg'); if (!t) return; $('token').value = t;
+  if (!/^(github_pat_|ghp_)/.test(t)) { m.textContent = '❌ กุญแจต้องขึ้นต้นด้วย github_pat_ — ก๊อปมาไม่ครบหรือเปล่า'; return; }
+  localStorage.setItem(TOKK, t); m.textContent = 'กำลังทดสอบ…';
+  try {
+    const r = await gh('/git/blobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: 'check key test', encoding: 'utf-8' }) });
+    let why = ''; try { why = (await r.json()).message || ''; } catch {}
+    if (r.status === 201) { m.textContent = '✓ ใช้ได้ — ส่งผลให้ Claude ได้แล้ว'; return; }
+    if (r.status === 401) { m.textContent = '❌ กุญแจผิดหรือหมดอายุ (GitHub: ' + why + ')'; return; }
+    if (r.status === 403 || r.status === 404) { m.textContent = '❌ กุญแจนี้ยังเขียน kotoba ไม่ได้ (' + r.status + ': ' + why + ') — ที่ GitHub ให้กุญแจเข้าถึง kotoba และ Contents = Read and write'; return; }
+    m.textContent = '❌ ทดสอบไม่ผ่าน (' + r.status + ': ' + why + ')';
+  } catch (e) { m.textContent = '❌ ต่อ GitHub ไม่ได้: ' + e.message + ' — เช็กเน็ตแล้วลองใหม่'; }
+};
+$('tokDel').onclick = () => { localStorage.removeItem(TOKK); $('token').value = ''; $('tokMsg').textContent = 'ลบแล้ว'; };
 document.addEventListener('visibilitychange', () => {   // back on the page: is there a new round?
   if (document.hidden) { if (saveT) saveNow(); return; }
   if (!IDX || V || sending || Date.now() - loadedAt < 60000) return; loadedAt = Date.now();

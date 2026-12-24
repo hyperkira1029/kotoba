@@ -52,13 +52,15 @@
 
 <div id="settings" class="sheet" hidden><div class="card">
   <div class="row"><b>ตั้งค่า</b><span class="grow"></span><button id="setClose" class="icon" aria-label="ปิด">✕</button></div>
-  <p class="small">กุญแจ GitHub: ใช้อันเดียวกับหน้า Label ถ้าเคยใส่ไว้ที่นั่นแล้ว ไม่ต้องใส่ใหม่</p>
+  <p class="small">กุญแจ GitHub (ขึ้นต้น github_pat_): วางที่นี่ครั้งเดียว เครื่องจำไว้ให้ · แอปบนหน้าโฮมเก็บของแยกกับ Safari จึงต้องวางในหน้านี้เอง</p>
+  <input id="token" type="password" placeholder="github_pat_..." autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+  <div class="row"><button id="tokSave" class="grow">บันทึก + ทดสอบกุญแจ</button><button id="tokDel">ลบกุญแจ</button></div>
   <p id="tokMsg" class="small"></p>
-  <p class="small"><a href="../label/">ใส่ / เปลี่ยนกุญแจที่หน้า Label (ปุ่ม ⚙)</a></p>
+  <p class="small dim">ยังไม่มีกุญแจ: วิธีสร้างอยู่ที่ <a href="../label/">หน้า Label (ปุ่ม ⚙)</a></p>
   <p class="small dim">ไม่มีกุญแจก็ตรวจได้: กด "คัดลอกผลเป็นข้อความ" แล้วไปวางในแชท (รอยวงจะไม่ไปด้วย)</p>
   <button id="bLogout" class="wide">ออก (ลืมรหัส)</button>
 </div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
