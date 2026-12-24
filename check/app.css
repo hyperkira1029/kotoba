@@ -71,3 +71,12 @@ main { max-width: 760px; margin: 0 auto; }
 .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
 .card { background: var(--card); border-radius: 18px 18px 0 0; padding: 12px 16px calc(env(safe-area-inset-bottom) + 18px); width: 100%; max-width: 560px; display: grid; gap: 12px; }
 .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); background: #000; border: 1px solid #555; border-radius: 12px; padding: 9px 15px; font-size: 15px; z-index: 30; max-width: 88vw; text-align: center; }
+.tabs { display: flex; gap: 6px; padding: 10px 12px 0; }
+.tabs button { flex: 1; border-radius: 12px; min-height: 40px; font-size: 15px; }
+.tabs button.on { background: #3a2233; border-color: var(--acc); font-weight: 600; }
+.badge:empty { display: none; }
+.badge { background: var(--acc); color: #1a0010; border-radius: 999px; padding: 0 7px; font-size: 12px; font-weight: 700; margin-left: 4px; }
+.tools .white.on { background: #e8e8e8; border-color: #fff; color: #111; }
+.tools .black.on { background: #000; border-color: #888; }
+.upbar { display: flex; align-items: center; gap: 10px; padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px); }
+.cell.up { border-color: #8a6bff; }

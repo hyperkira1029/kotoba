@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="ตรวจงาน">
 <meta name="theme-color" content="#141414">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="app.css?v=1">
+<link rel="stylesheet" href="app.css?v=2">
 <title>ตรวจงาน</title>
 </head>
 <body>
@@ -28,12 +28,14 @@
 
 <main id="list" hidden>
   <header><b>ตรวจงาน</b><span class="grow"></span><button id="bReload" class="icon" aria-label="โหลดใหม่">↻</button><button id="bSet" class="icon" aria-label="ตั้งค่า">⚙</button></header>
+  <div id="tabs" class="tabs"><button id="tabR" class="on">รอบตรวจ</button><button id="tabW">งานระหว่างทำ <span id="wipBadge" class="badge"></span></button></div>
   <div id="rounds" class="filters"></div>
   <div class="head"><h2 id="rTitle"></h2><p id="rNote" class="dim small"></p><p id="rProg" class="small"></p></div>
   <div id="grid" class="grid"></div>
   <div class="foot">
     <textarea id="allNote" rows="2" placeholder="หมายเหตุรวมของรอบนี้ (ไม่บังคับ)"></textarea>
     <button id="bCopy" class="wide">📋 คัดลอกผลเป็นข้อความ</button>
+    <button id="bUp" class="wide" hidden>📤 อัปโหลดรูป ref ของคุณ (ทาบังก่อนส่ง)</button><input id="upFile" type="file" accept="image/*" multiple hidden>
   </div>
   <div class="send"><p id="syncMsg" class="small dim"></p><button id="bSend" class="main wide">ส่งผลให้ Claude</button></div>
 </main>
@@ -44,10 +46,11 @@
   <div id="stage"><div id="media"></div><canvas id="ink"></canvas><div id="hint" class="hint"></div><div id="load" class="load">กำลังโหลด…</div></div>
   <div id="vbar" class="vbar" hidden><button id="bPlay" class="pill" aria-label="เล่น / หยุด">▶</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="เวลา"><span id="vt" class="small dim"></span><button id="bSlow" class="pill" aria-label="ความเร็ว">1×</button></div>
   <div class="tools">
-    <button id="tLook" class="pill on">✋ ดู</button><button id="tRed" class="pill red">🔴 ผิด</button><button id="tGreen" class="pill green">🟢 ดีแล้ว</button><span class="grow"></span><button id="bUndo" class="pill" aria-label="ย้อนรอยวง">↩</button><button id="bClear" class="pill" aria-label="ลบรอยวงทั้งหมด">🗑</button>
+    <button id="tLook" class="pill on">✋ ดู</button><button id="tRed" class="pill red">🔴 ผิด</button><button id="tGreen" class="pill green">🟢 ดีแล้ว</button><button id="tWhite" class="pill white">⬜ บังท่อ</button><button id="tBlack" class="pill black">⬛ บัง</button><button id="tSize" class="pill" hidden>◍ กลาง</button><span class="grow"></span><button id="bUndo" class="pill" aria-label="ย้อนรอยวง">↩</button><button id="bClear" class="pill" aria-label="ลบรอยวงทั้งหมด">🗑</button>
   </div>
   <textarea id="note" rows="1" placeholder="พิมพ์อธิบาย เช่น 1 เบี้ยว 2 ดีแล้ว"></textarea>
-  <div class="verdict"><button id="vFix">❌ ไม่ผ่าน</button><button id="vOk">✅ ผ่าน</button></div>
+  <div id="verdict" class="verdict"><button id="vFix">❌ ไม่ผ่าน</button><button id="vOk">✅ ผ่าน</button></div>
+  <div id="upBar" class="upbar" hidden><span class="small dim grow">ส่งถึง Claude เฉพาะภาพที่ทาบังแล้ว</span><button id="bUpDel">🗑 ลบรูปนี้</button></div>
 </section>
 
 <div id="settings" class="sheet" hidden><div class="card">
@@ -61,6 +64,6 @@
   <button id="bLogout" class="wide">ออก (ลืมรหัส)</button>
 </div></div>
 <div id="toast" class="toast" hidden></div>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
