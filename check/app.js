@@ -387,14 +387,15 @@ $('tokSave').onclick = async () => {
   } catch (e) { m.textContent = '❌ ต่อ GitHub ไม่ได้: ' + e.message + ' — เช็กเน็ตแล้วลองใหม่'; }
 };
 $('tokDel').onclick = () => { localStorage.removeItem(TOKK); $('token').value = ''; $('tokMsg').textContent = 'ลบแล้ว'; };
-document.addEventListener('visibilitychange', () => {   // back on the page: is there a new round?
-  if (document.hidden) { if (saveT) saveNow(); return; }
-  if (!IDX || V || sending || Date.now() - loadedAt < 60000) return; loadedAt = Date.now();
+function checkNew() {   // is there a new round? (back on the page, and every minute while it stays open)
+  if (document.hidden || !IDX || V || sending || Date.now() - loadedAt < 60000) return; loadedAt = Date.now();
   raw('index.json?t=' + Date.now(), 'json').then(async b => {
     const x = await decJSON(b); if (x.ver === IDX.ver || V) return; const newR = x.rounds.length && (!IDX.rounds.length || x.rounds[0].id !== IDX.rounds[0].id);
     await dbPut('cache', 'index', b); IDX = x;
     if (newR) { await openRound(x.rounds[0].id); toast('มีรอบใหม่ให้ตรวจ'); } else if (isW()) { await openWip(); toast('อัปเดตงานระหว่างทำแล้ว'); } else if (x.rounds.length) { await openRound(R && x.rounds.some(q => q.id === R.id) ? R.id : x.rounds[0].id); wipBadge(); }
   }).catch(() => {});
-});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (saveT) saveNow(); return; } checkNew(); });
+setInterval(checkNew, 60000);
 const saved = localStorage.getItem(PWK) || localStorage.getItem('maestroWatch.pw');
 if (saved) unlock(saved, 'auto'); else lock('');

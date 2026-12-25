@@ -1,5 +1,5 @@
 // Offline: keep every file of the app on the phone.  Bump VERSION on every release (tools/check.mjs checks FILES).
-const VERSION = 'kotoba-0.2.0';
+const VERSION = 'kotoba-0.2.1';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/speech.js', 'js/ui.js', 'js/quiz.js', 'js/pinyin.js', 'js/furigana.js', 'js/srs.js',
