@@ -140,8 +140,9 @@ function showList() {
   const w = isW(); $('tabR').classList.toggle('on', !w); $('tabW').classList.toggle('on', w); wipBadge();
   $('bUp').hidden = !w; $('bCopy').hidden = w; $('allNote').placeholder = w ? 'โน้ตรวม (ไม่บังคับ)' : 'หมายเหตุรวมของรอบนี้ (ไม่บังคับ)';
   const rs = $('rounds'); rs.textContent = ''; rs.hidden = w || IDX.rounds.length < 2;
-  IDX.rounds.forEach((r, i) => { const b = el('button', r === R ? 'on' : '', (i ? 'เก่า · ' : 'ล่าสุด · ') + 'รอบ ' + (+r.id.slice(1))); b.onclick = () => openRound(r.id); rs.appendChild(b); });
-  $('rTitle').textContent = R.title; $('rNote').textContent = R.note || ''; $('allNote').value = A.note || '';
+  const lanes = [], LN = r => r.laneName || 'งานหลัก'; IDX.rounds.forEach(r => { if (!lanes.includes(r.lane || '')) lanes.push(r.lane || ''); }); const multi = lanes.length > 1;   // lanes = which chat / job a round is from (each keeps its own 3 rounds)
+  lanes.forEach(k => IDX.rounds.filter(r => (r.lane || '') === k).forEach((r, i) => { const b = el('button', r === R ? 'on' : '', (multi ? LN(r) + ' · ' : '') + (i ? 'เก่า · ' : 'ล่าสุด · ') + 'รอบ ' + (+r.id.slice(1))); b.onclick = () => openRound(r.id); rs.appendChild(b); }));
+  $('rTitle').textContent = (multi ? LN(R) + ' — ' : '') + R.title; $('rNote').textContent = R.note || ''; $('allNote').value = A.note || '';
   const g = $('grid'); g.textContent = '';
   for (const it of R.items) {
     const a = A.items[it.n] || {}, c = el('button', 'cell ' + (w ? (it.up ? 'up' : '') : (a.v || ''))), im = el('img'); im.alt = ''; if (THUMB[it.n]) im.src = THUMB[it.n]; c.dataset.n = it.n;
