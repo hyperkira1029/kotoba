@@ -10,7 +10,10 @@ let pw = '', KEY = null, IDX = null, R = null, A = null, THUMB = {}, V = null, t
 // tab "งานระหว่างทำ" (2026-12-25): work in progress from Claude (IDX.wip, files f/w/), the user's circles / white + black censor strokes / own reference pictures -> a/wip.json
 const MK = 'pCheck.mode', SEENK = 'pCheck.wipSeen', UP0 = 100000, BR = [14, 30, 60], BRN = ['เล็ก', 'กลาง', 'ใหญ่'];
 let brush = 1;
-const isW = () => R && R.id === 'wip', cens = q => q.c === 'w' || q.c === 'k', wips = () => (IDX && IDX.wip) || [];
+// tab "ภาพจากคลิป" (2027-01-02, user: "ขึ้น tab ใหม่ ... capture จาก teamboob ที่เห็นน้ำลาย"): the same tools on stills from reference clips (IDX.cap, files f/c/) -> a/cap.json
+const WTS = { wip: { dir: 'f/w/', seen: SEENK, mode: 'w', tab: 'tabW', badge: 'wipBadge', ans: 'a/wip.json', title: 'งานระหว่างทำ', note: 'งานที่ยังไม่เสร็จ ไม่ต้องตัดสินผ่าน · วงแดง / เขียว, ⬜ ทาขาวบังท่อ, ⬛ ทาดำบัง, พิมพ์โน้ต หรืออัปโหลดรูป ref แล้วกดส่ง แล้วบอกในแชท', upd: 'อัปเดตงานระหว่างทำแล้ว' },
+  cap: { dir: 'f/c/', seen: 'pCheck.capSeen', mode: 'c', tab: 'tabC', badge: 'capBadge', ans: 'a/cap.json', title: 'ภาพจากคลิป', note: 'ภาพจากคลิปตัวอย่าง · ⬛ ทาดำบังจุดโป๊ ⬜ ทาขาวบังท่อ แล้ววงเขียวตรงที่อยากให้ทำเหมือน (เช่น น้ำลาย) วงแดงตรงที่ไม่อยากได้ พิมพ์โน้ต กดส่ง แล้วบอกในแชท', upd: 'อัปเดตภาพจากคลิปแล้ว' } };
+const isW = () => !!(R && WTS[R.id]), cens = q => q.c === 'w' || q.c === 'k', lst = k => (IDX && IDX[k]) || [], wips = () => lst('wip');
 
 /* ---------- base64 + crypto (AES-256-GCM, PBKDF2-SHA256: same as the PC side) ---------- */
 const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -85,13 +88,14 @@ async function unlock(p, remember) {
     catch (e) { blob = await dbGet('cache', 'index'); if (!blob) throw e; toast('ไม่มีเน็ต: เปิดงานที่โหลดไว้แล้ว'); }
     try { KEY = await deriveKey(blob.salt, blob.iter); IDX = await decJSON(blob); } catch { return lock(remember === 'auto' ? '' : 'รหัสไม่ถูกต้อง'); }
     await dbPut('cache', 'index', blob); if (remember) localStorage.setItem(PWK, pw); loadedAt = Date.now();
-    if (!IDX.rounds.length && !wips().length) return lock('ยังไม่มีงานให้ตรวจ');
-    if ((localStorage.getItem(MK) === 'w' && wips().length) || !IDX.rounds.length) await openWip(); else await openRound(IDX.rounds[0].id); tidy().catch(() => {});
+    if (!IDX.rounds.length && !wips().length && !lst('cap').length) return lock('ยังไม่มีงานให้ตรวจ');
+    const md = localStorage.getItem(MK);
+    if (md === 'c' && lst('cap').length) await openWip('cap'); else if ((md === 'w' && wips().length) || (!IDX.rounds.length && wips().length)) await openWip('wip'); else if (IDX.rounds.length) await openRound(IDX.rounds[0].id); else await openWip('cap'); tidy().catch(() => {});
   } catch (e) { lock(String(e.message || e)); } finally { $('go').disabled = false; }
 }
 async function tidy() {   // files of rounds that are gone; an answer that was never sent stays
-  const live = new Set(IDX.rounds.map(r => r.id)), wl = new Set(wips().map(w => String(w.n))); live.add('wip');
-  for (const k of await dbKeys('cache')) { const m = /^[ft]:(r\d+)/.exec(k), mw = /^[ft]:wip-(\d+)$/.exec(k); if ((m && !live.has(m[1])) || (mw && !wl.has(mw[1]))) await dbDel('cache', k); }
+  const live = new Set(IDX.rounds.map(r => r.id)), wl = { wip: new Set(wips().map(w => String(w.n))), cap: new Set(lst('cap').map(w => String(w.n))) }; live.add('wip'); live.add('cap');
+  for (const k of await dbKeys('cache')) { const m = /^[ft]:(r\d+)/.exec(k), mw = /^[ft]:(wip|cap)-(\d+)$/.exec(k); if ((m && !live.has(m[1])) || (mw && !wl[mw[1]].has(mw[2]))) await dbDel('cache', k); }
   for (const k of await dbKeys('ans')) if (!live.has(k)) { const a = await dbGet('ans', k); if (a && !a.dirty) await dbDel('ans', k); }
 }
 $('go').onclick = () => { const p = $('pw').value.trim(); if (p) unlock(p, $('remember').checked); };
@@ -115,30 +119,30 @@ async function openRound(id) {
   if (!THUMB) { try { THUMB = JSON.parse(new TextDecoder().decode(await decBin(await raw('f/' + id + '/t.bin')))); await dbPut('cache', 't:' + id, THUMB); } catch { THUMB = {}; } }
   showList();
 }
-function wipRound() {
-  return { id: 'wip', title: 'งานระหว่างทำ', note: 'งานที่ยังไม่เสร็จ ไม่ต้องตัดสินผ่าน · วงแดง / เขียว, ⬜ ทาขาวบังท่อ, ⬛ ทาดำบัง, พิมพ์โน้ต หรืออัปโหลดรูป ref แล้วกดส่ง แล้วบอกในแชท',
-    items: [...A.ups.map((u, i) => ({ n: u.n, kind: 'image', up: true, name: 'รูปของคุณ ' + (i + 1) })), ...wips().map(w => ({ n: w.n, id: w.id, kind: w.kind, name: w.name, q: w.note, at: w.at }))] };
+function wipRound(k = 'wip') {
+  const T = WTS[k]; return { id: k, title: T.title, note: T.note,
+    items: [...(k === 'wip' ? A.ups : []).map((u, i) => ({ n: u.n, kind: 'image', up: true, name: 'รูปของคุณ ' + (i + 1) })), ...lst(k).map(w => ({ n: w.n, id: w.id, kind: w.kind, name: w.name, q: w.note, at: w.at }))] };
 }
-async function openWip() {
-  if (saveT) await saveNow(); localStorage.setItem(MK, 'w');
-  A = await dbGet('ans', 'wip') || { id: 'wip', items: {}, note: '', ups: [], upN: UP0, dirty: false, updated: 0 }; A.ups = A.ups || []; A.upN = A.upN || UP0;
-  const live = new Set(wips().map(w => w.n)); for (const k in A.items) if (+k < UP0 && !live.has(+k)) delete A.items[k];
-  R = wipRound(); THUMB = {}; A.ups.forEach(u => { THUMB[u.n] = u.thumb; });
-  if (wips().length) localStorage.setItem(SEENK, String(Math.max(...wips().map(w => w.n))));
+async function openWip(wk = 'wip') {
+  const T = WTS[wk], L0 = lst(wk); if (saveT) await saveNow(); localStorage.setItem(MK, T.mode);
+  A = await dbGet('ans', wk) || { id: wk, items: {}, note: '', ups: [], upN: UP0, dirty: false, updated: 0 }; A.ups = A.ups || []; A.upN = A.upN || UP0;
+  const live = new Set(L0.map(w => w.n)); for (const k in A.items) if (+k < UP0 && !live.has(+k)) delete A.items[k];
+  R = wipRound(wk); THUMB = {}; if (wk === 'wip') A.ups.forEach(u => { THUMB[u.n] = u.thumb; });
+  if (L0.length) localStorage.setItem(T.seen, String(Math.max(...L0.map(w => w.n))));
   showList(); const me = R;
-  for (const w of wips()) {
-    let t = await dbGet('cache', 't:wip-' + w.n).catch(() => null);
-    if (!t) { try { t = new TextDecoder().decode(await decBin(await raw('f/w/' + w.id + 't.bin'))); dbPut('cache', 't:wip-' + w.n, t).catch(() => {}); } catch { t = null; } }
+  for (const w of L0) {
+    let t = await dbGet('cache', 't:' + wk + '-' + w.n).catch(() => null);
+    if (!t) { try { t = new TextDecoder().decode(await decBin(await raw(T.dir + w.id + 't.bin'))); dbPut('cache', 't:' + wk + '-' + w.n, t).catch(() => {}); } catch { t = null; } }
     if (!t || R !== me) continue; THUMB[w.n] = t; const im = document.querySelector('#grid [data-n="' + w.n + '"] img'); if (im) im.src = t;
   }
 }
 const when = iso => { if (!iso) return ''; const d = new Date(iso); return d.toLocaleString('th-TH', d.toDateString() === new Date().toDateString() ? { timeStyle: 'short' } : { dateStyle: 'short', timeStyle: 'short' }); };
-function wipBadge() { const seen = +(localStorage.getItem(SEENK) || 0), n = wips().filter(w => w.n > seen).length; $('wipBadge').textContent = n ? n + ' ใหม่' : ''; }
+function wipBadge() { for (const k in WTS) { const T = WTS[k], seen = +(localStorage.getItem(T.seen) || 0), n = lst(k).filter(w => w.n > seen).length; $(T.badge).textContent = n ? n + ' ใหม่' : ''; } $('tabC').hidden = !lst('cap').length; }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
 function showList() {
   closeView(); $('lock').hidden = true; $('view').hidden = true; $('list').hidden = false;
-  const w = isW(); $('tabR').classList.toggle('on', !w); $('tabW').classList.toggle('on', w); wipBadge();
-  $('bUp').hidden = !w; $('bCopy').hidden = w; $('allNote').placeholder = w ? 'โน้ตรวม (ไม่บังคับ)' : 'หมายเหตุรวมของรอบนี้ (ไม่บังคับ)';
+  const w = isW(); $('tabR').classList.toggle('on', !w); $('tabW').classList.toggle('on', w && R.id === 'wip'); $('tabC').classList.toggle('on', w && R.id === 'cap'); wipBadge();
+  $('bUp').hidden = !(w && R.id === 'wip'); $('bCopy').hidden = w; $('allNote').placeholder = w ? 'โน้ตรวม (ไม่บังคับ)' : 'หมายเหตุรวมของรอบนี้ (ไม่บังคับ)';
   const rs = $('rounds'); rs.textContent = ''; rs.hidden = w || IDX.rounds.length < 2;
   const lanes = [], LN = r => r.laneName || 'งานหลัก'; IDX.rounds.forEach(r => { if (!lanes.includes(r.lane || '')) lanes.push(r.lane || ''); }); const multi = lanes.length > 1;   // lanes = which chat / job a round is from (each keeps its own 3 rounds)
   lanes.forEach(k => IDX.rounds.filter(r => (r.lane || '') === k).forEach((r, i) => { const b = el('button', r === R ? 'on' : '', (multi ? LN(r) + ' · ' : '') + (i ? 'เก่า · ' : 'ล่าสุด · ') + 'รอบ ' + (+r.id.slice(1))); b.onclick = () => openRound(r.id); rs.appendChild(b); }));
@@ -178,7 +182,7 @@ const stage = $('stage'), media = $('media'), ink = $('ink');
 async function fileOf(it) {
   if (it.up) { const b = await dbGet('cache', 'up:' + it.n); if (!b) throw new Error('รูปนี้หายจากมือถือ ลบแล้วอัปโหลดใหม่'); return b; }
   const k = 'f:' + R.id + '-' + it.n; let b = await dbGet('cache', k);
-  if (!b) { b = await decBin(await raw(isW() ? 'f/w/' + it.id + '.bin' : 'f/' + R.id + '/' + it.n + '.bin')); dbPut('cache', k, b).catch(() => {}); } return b;
+  if (!b) { b = await decBin(await raw(isW() ? WTS[R.id].dir + it.id + '.bin' : 'f/' + R.id + '/' + it.n + '.bin')); dbPut('cache', k, b).catch(() => {}); } return b;
 }
 function closeView() { if (!V) return; if (V.el && V.el.pause) V.el.pause(); if (V.url) URL.revokeObjectURL(V.url); media.textContent = ''; V = null; P.clear(); G = null; }
 async function openItem(n) {
@@ -323,7 +327,7 @@ async function put(path, msg, content) {
 async function send() {
   if (sending) return; if (!LOCAL && !localStorage.getItem(TOKK)) { setUi(); $('token').focus(); return; }
   sending = true; const a = A, r = R; if (saveT) await saveNow(); const stamp = a.updated || Date.now(); sendUi(); $('syncMsg').textContent = 'กำลังเตรียมภาพที่วงไว้…';
-  if (r.id === 'wip') return sendWip(a, r, stamp);
+  if (WTS[r.id]) return sendWip(a, r, stamp);
   try {
     const items = {}; for (const it of r.items) { const x = a.items[it.n]; if (!x || !(x.v || x.note || x.strokes.length)) continue; items[it.n] = { v: x.v, note: x.note, strokes: x.strokes, shots: await shotsOf(it, x) }; }
     const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON({ id: r.id, updated: stamp, note: a.note, items })))); $('syncMsg').textContent = 'กำลังส่ง…';
@@ -339,8 +343,8 @@ async function sendWip(a, r, stamp) {   // a picture of the user's goes out only
       if (it.up) { const u = URL.createObjectURL(new Blob([await fileOf(it)], { type: 'image/jpeg' })); try { ups.push({ note: x.note || '', strokes: x.strokes || [], shot: await marked(u, x.strokes || [], 1500) }); } finally { URL.revokeObjectURL(u); } continue; }
       if (!(x.note || (x.strokes || []).length)) continue; items[it.n] = { name: it.name, note: x.note, strokes: x.strokes, shots: await shotsOf(it, x) };
     }
-    const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON({ id: 'wip', updated: stamp, note: a.note, items, ups })))); $('syncMsg').textContent = 'กำลังส่ง…';
-    if (LOCAL) window.__wipSent = content; else await put('/contents/a/wip.json', 'wip answer', content);
+    const content = b64e(new TextEncoder().encode(JSON.stringify(await encJSON({ id: r.id, updated: stamp, note: a.note, items, ups })))); $('syncMsg').textContent = 'กำลังส่ง…';
+    if (LOCAL) window.__wipSent = content; else await put('/contents/' + WTS[r.id].ans, r.id + ' answer', content);
     a.sent = Date.now(); if ((a.updated || stamp) === stamp) a.dirty = false; await dbPut('ans', a.id, a); toast('ส่งถึง Claude แล้ว ✓ บอกในแชทได้เลย'); sending = false; if (A === a) sendUi();
   } catch (e) { sending = false; sendUi(); $('syncMsg').textContent = '❌ ' + (e.message || e) + ' · ของยังอยู่ในมือถือ ไม่หาย'; }
 }
@@ -348,7 +352,8 @@ $('bSend').onclick = send;
 
 /* tabs + the user's own reference pictures */
 $('tabR').onclick = () => { if (isW()) { if (IDX.rounds.length) openRound(IDX.rounds[0].id); else toast('ยังไม่มีรอบตรวจ'); } };
-$('tabW').onclick = () => { if (!isW()) openWip(); };
+$('tabW').onclick = () => { if (!R || R.id !== 'wip') openWip('wip'); };
+$('tabC').onclick = () => { if (!R || R.id !== 'cap') openWip('cap'); };
 $('bUp').onclick = () => $('upFile').click();
 $('upFile').onchange = async () => {
   const fs = [...$('upFile').files]; $('upFile').value = ''; let last = 0;
@@ -361,11 +366,11 @@ $('upFile').onchange = async () => {
       const n = A.upN++; await dbPut('cache', 'up:' + n, buf); A.ups.push({ n, thumb: t.toDataURL('image/jpeg', 0.7), at: Date.now() }); last = n;
     } catch (e) { toast('เปิดรูปนี้ไม่ได้: ' + (e.message || e)); }
   }
-  if (!last) return; touch(); R = wipRound(); A.ups.forEach(u => { THUMB[u.n] = u.thumb; }); await saveNow(); openItem(last);
+  if (!last) return; touch(); R = wipRound('wip'); A.ups.forEach(u => { THUMB[u.n] = u.thumb; }); await saveNow(); openItem(last);
 };
 $('bUpDel').onclick = async () => {
   const it = V && V.it; if (!it || !it.up) return; A.ups = A.ups.filter(u => u.n !== it.n); delete A.items[it.n]; delete THUMB[it.n];
-  await dbDel('cache', 'up:' + it.n).catch(() => {}); touch(); R = wipRound(); showList(); toast('ลบรูปแล้ว');
+  await dbDel('cache', 'up:' + it.n).catch(() => {}); touch(); R = wipRound('wip'); showList(); toast('ลบรูปแล้ว');
 };
 
 /* ---------- settings, start ---------- */
@@ -392,7 +397,7 @@ function checkNew() {   // is there a new round? (back on the page, and every mi
   raw('index.json?t=' + Date.now(), 'json').then(async b => {
     const x = await decJSON(b); if (x.ver === IDX.ver || V) return; const newR = x.rounds.length && (!IDX.rounds.length || x.rounds[0].id !== IDX.rounds[0].id);
     await dbPut('cache', 'index', b); IDX = x;
-    if (newR) { await openRound(x.rounds[0].id); toast('มีรอบใหม่ให้ตรวจ'); } else if (isW()) { await openWip(); toast('อัปเดตงานระหว่างทำแล้ว'); } else if (x.rounds.length) { await openRound(R && x.rounds.some(q => q.id === R.id) ? R.id : x.rounds[0].id); wipBadge(); }
+    if (newR) { await openRound(x.rounds[0].id); toast('มีรอบใหม่ให้ตรวจ'); } else if (isW()) { const k = R.id; await openWip(k); toast(WTS[k].upd); } else if (x.rounds.length) { await openRound(R && x.rounds.some(q => q.id === R.id) ? R.id : x.rounds[0].id); wipBadge(); }
   }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (saveT) saveNow(); return; } checkNew(); });
